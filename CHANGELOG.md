@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **CI pins npm 11 again** - 1.10.2 moved the pin to npm 12 saying it was the npm Node 26 LTS ships. It is not: Node 26, like Node 24, ships npm 11 (26.14.0 comes with npm 11.21.3). The claim came from one local install that answered npm 12, not from Node's release index. So the lockfile was being written with npm 11 and read in CI with npm 12, the mismatch the pin exists to prevent. Every job pins npm 11 again; CI still takes the latest Node of each line. Dev-only change — not part of the published package.
+
 ## [1.10.2] - 2026-11-14
 
 ### Fixed
