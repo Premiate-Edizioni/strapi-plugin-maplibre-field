@@ -24,16 +24,18 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          # npm 12 needs at least 24.15.0; see the matrix job below.
+          # Latest patch of the line, not an older one cached on the runner image; see the
+          # matrix job below.
           check-latest: true
           cache: npm
-      # Pin npm instead of taking whatever each Node ships (22 -> npm 10, 24 -> npm 11,
-      # 26 -> npm 12). `npm ci` refuses to install when the lockfile's tree is not the one it
-      # would compute, and npm majors do not always hoist identically, so a lockfile written on
-      # one and read on another can fail before a single test runs. The matrix is here to test
-      # our code on three Node versions, not to test npm against itself. npm 12 is what Node 26
-      # LTS ships, so it is also what the lockfile is written with locally.
-      - run: npm i -g npm@12
+      # Pin npm instead of taking whatever each Node ships (22 -> npm 10, 24 and 26 -> npm 11).
+      # `npm ci` refuses to install when the lockfile's tree is not the one it would compute,
+      # and npm majors do not always hoist identically, so a lockfile written on one and read
+      # on another can fail before a single test runs. The matrix is here to test our code on
+      # three Node versions, not to test npm against itself. npm 11 is what Node 24 and 26 LTS
+      # ship (check the `npm` field of https://nodejs.org/dist/index.json, not a local
+      # install), so it is also what the lockfile is written with locally.
+      - run: npm i -g npm@11
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
@@ -52,12 +54,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
-          # Without it setup-node may reuse an older 22.x cached on the runner image, and both
-          # npm 12 and jsdom 30 need at least 22.22.2.
+          # Without it setup-node may reuse an older patch cached on the runner image: jsdom 30
+          # needs at least 22.22.2, and Node security releases should be tested as soon as
+          # they are out, not when the image catches up.
           check-latest: true
           cache: npm
       # Same pin as the lint job, and for the same reason: see the comment there.
-      - run: npm i -g npm@12
+      - run: npm i -g npm@11
       - run: npm ci
       - run: npm run build
       - run: npm run verify
