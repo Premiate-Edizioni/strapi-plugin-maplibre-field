@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "jsx": "react-jsx",
     // Match how the code is actually bundled (Vite for the build, Vitest for the tests): ESM with
     // package `exports` honoured, which is also what makes `import.meta` legal in the test files.
