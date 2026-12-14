@@ -69,7 +69,7 @@ export default {
 Avoid `npm link`/`yalc link --link` here: a symlinked package resolves through a different
 path than a normal `node_modules` copy, which can make Vite/esbuild's dependency pre-bundling
 (used by `strapi develop`) or React's module resolution behave differently than production —
-see the *Worker Loading* section of [CLAUDE.md](CLAUDE.md) for a case where exactly this class of
+see the *Worker Loading* section of [AGENTS.md](AGENTS.md) for a case where exactly this class of
 resolution difference broke the dev server. `yalc add` (no `--link`) copies files instead, which
 avoids that class of bug.
 
@@ -129,8 +129,8 @@ strapi-plugin-maplibre-field/
 └── eslint.config.js
 ```
 
-See [CLAUDE.md](CLAUDE.md) for the full file-by-file breakdown of both sides — it's kept in sync
-with the code and is the more detailed reference.
+See [AGENTS.md](AGENTS.md) for an overview of both sides and the project's non-obvious
+implementation invariants — it's kept in sync with the code and is the more detailed reference.
 
 ### Key Files
 
@@ -142,7 +142,7 @@ with the code and is the more detailed reference.
 
 **Backend (`server/src/`)**:
 
-- `controllers/worker.ts` - Serves the maplibre-gl worker files (see *Worker Loading* in CLAUDE.md)
+- `controllers/worker.ts` - Serves the maplibre-gl worker files (see *Worker Loading* in AGENTS.md)
 - `controllers/config.ts`, `routes/admin.ts` - Plugin config endpoint
 
 ## Development Workflow

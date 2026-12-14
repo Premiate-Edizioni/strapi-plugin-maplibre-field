@@ -127,7 +127,6 @@ dist/
 
 
 ############################
-# AI generated files
+# Local AI tool files
 ############################
-CLAUDE.md 
-.claude 
+.claude
