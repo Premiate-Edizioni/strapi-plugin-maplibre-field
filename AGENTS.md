@@ -166,9 +166,13 @@ npm ci --dry-run && npm run build && npm run verify && npm test && npm pack --dr
 # 5. Push
 git push origin main
 git push origin vX.Y.Z
+
+# 6. GitHub release, once the publish succeeded: title = tag, notes = the version's CHANGELOG section
+awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md | sed -e '/./,$!d' > /tmp/notes.md
+gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file /tmp/notes.md --latest
 ```
 
-Watch the **Publish to npm** workflow after pushing; the job log line `+ @premiate/strapi-plugin-maplibre-field@X.Y.Z` is the proof the publish succeeded (the registry's `latest` may lag for a few minutes).
+Watch the **Publish to npm** workflow after pushing; the job log line `+ @premiate/strapi-plugin-maplibre-field@X.Y.Z` is the proof the publish succeeded (the registry's `latest` may lag for a few minutes). The workflow does not create the GitHub release: without step 6 the Releases page keeps showing the previous version as Latest.
 
 Choose the version by impact on the host app: patch for fixes, minor for non-breaking dependency/peer changes (e.g. dropping react-map-gl and adding a peer), major if an app that works today would stop working.
 
