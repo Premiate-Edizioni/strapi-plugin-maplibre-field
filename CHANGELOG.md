@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.3] - 2026-12-16
+
+### Fixed
+
+- **The basemap buttons were unreadable in Strapi's dark theme** - The labels of the basemap switcher (bottom left) declared no colour, so they took the admin theme's text colour: white in dark mode, on the map's white control. They now set `#333`, like the layer panel, because the map's controls stay light whatever the admin theme.
+
 ### Changed
 
 - **CI pins npm 11 again** - 1.10.2 moved the pin to npm 12 saying it was the npm Node 26 LTS ships. It is not: Node 26, like Node 24, ships npm 11 (26.14.0 comes with npm 11.21.3). The claim came from one local install that answered npm 12, not from Node's release index. So the lockfile was being written with npm 11 and read in CI with npm 12, the mismatch the pin exists to prevent. Every job pins npm 11 again; CI still takes the latest Node of each line. Dev-only change — not part of the published package.
