@@ -48,6 +48,8 @@ class BasemapControl implements maplibregl.IControl {
       button.style.display = 'flex';
       button.style.alignItems = 'center';
       button.style.justifyContent = 'center';
+      // Otherwise the label inherits the admin's text colour, white in the dark theme.
+      button.style.color = '#333';
 
       // These buttons carry MapLibre's own `maplibregl-ctrl-icon` styling, so the active tint and
       // the separator are expressed as translucent black over it rather than as Strapi colours:
