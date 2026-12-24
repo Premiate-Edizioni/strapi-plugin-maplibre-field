@@ -344,7 +344,7 @@ Areas that could use more testing:
 
 1. **Update documentation** if you've changed functionality
 2. **Test thoroughly** in a real Strapi project
-3. **Run linter and formatter** (`npm run lint`, `npm run format:check`) and fix all issues
+3. **Run linter, formatter and type-check** (`npm run lint`, `npm run format:check`, `npm run typecheck`) and fix all issues
 4. **Update CHANGELOG.md** with your changes (under "Unreleased")
 5. **Rebase on main** to ensure no conflicts
 

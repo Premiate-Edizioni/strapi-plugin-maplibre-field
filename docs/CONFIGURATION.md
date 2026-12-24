@@ -280,7 +280,6 @@ export default [
         useDefaults: true,
         directives: {
           "worker-src": ["'self'", "blob:"], // Required for MapLibre workers
-          upgradeInsecureRequests: null,
         },
       },
     },
@@ -320,7 +319,6 @@ directives: {
     "https://api.example.com", // POI GeoJSON or PMTiles source
   ],
   "worker-src": ["'self'", "blob:"],
-  upgradeInsecureRequests: null,
 }
 ```
 

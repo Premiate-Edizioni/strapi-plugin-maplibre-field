@@ -86,7 +86,6 @@ export default [
           // MapLibre parses tiles in a Web Worker. `'self'` is the part that matters: the
           // plugin serves that worker from your own Strapi instance.
           "worker-src": ["'self'", "blob:"],
-          upgradeInsecureRequests: null,
         },
       },
     },

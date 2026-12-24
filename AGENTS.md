@@ -15,9 +15,9 @@ npm install                 # install dependencies
 npm run build               # compile TypeScript to dist/
 npm run watch               # build watcher (strapi-plugin watch)
 npx strapi-plugin watch:link  # build watcher + push to a yalc-linked host app
+npm run typecheck           # tsc --noEmit
 npm run typecheck:watch     # tsc --watch, without a build
 npm run verify              # verify plugin structure
-npm run typecheck           # tsc --noEmit
 npm test                    # run tests once (npm run test:watch for watch mode)
 npm run lint                # eslint
 npm run lint:fix            # eslint --fix
@@ -162,9 +162,9 @@ git commit -m "X.Y.Z"
 git tag -a vX.Y.Z -m "X.Y.Z"
 
 # 4. Verify before pushing: the tag publishes by itself once pushed
-npm ci --dry-run && npm run build && npm run verify && npm test && npm pack --dry-run
+npm run lint && npm run format:check && npm run typecheck && npm ci --dry-run && npm run build && npm run verify && npm test && npm pack --dry-run
 
-# 5. Push
+# 5. Push (the npm environment may pause the publish job for manual approval)
 git push origin main
 git push origin vX.Y.Z
 
@@ -172,6 +172,8 @@ git push origin vX.Y.Z
 awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md | sed -e '/./,$!d' > /tmp/notes.md
 gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file /tmp/notes.md --latest
 ```
+
+The publish job targets the `npm` environment: if required reviewers are configured, approve the deployment in the workflow run before `npm publish` proceeds. The npm Trusted Publisher configured for this repository must allow that environment — leave its environment field blank or set it to `npm`.
 
 Watch the **Publish to npm** workflow after pushing; the job log line `+ @premiate/strapi-plugin-maplibre-field@X.Y.Z` is the proof the publish succeeded (the registry's `latest` may lag for a few minutes). The workflow does not create the GitHub release: without step 6 the Releases page keeps showing the previous version as Latest.
 
