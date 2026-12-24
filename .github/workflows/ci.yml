@@ -16,12 +16,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Lint and formatting are version-independent, so they run once instead of per Node version.
+  # Lint, formatting and type-checking are version-independent, so they run once instead of per
+  # Node version.
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           # Latest patch of the line, not an older one cached on the runner image; see the
@@ -39,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run typecheck
 
   test:
     runs-on: ubuntu-latest
@@ -50,8 +54,10 @@ jobs:
         # push and PRs rather than during a release.
         node-version: ['22', '24', '26']
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node-version }}
           # Without it setup-node may reuse an older patch cached on the runner image: jsdom 30

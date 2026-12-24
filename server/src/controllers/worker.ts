@@ -55,6 +55,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     try {
       const contents = await readFile(resolveMaplibreFile(file), 'utf8');
       ctx.type = 'text/javascript';
+      ctx.set('X-Content-Type-Options', 'nosniff');
       // Contents follow the installed maplibre-gl version, so revalidate instead of caching hard.
       ctx.set('Cache-Control', 'no-cache');
       ctx.body = contents;

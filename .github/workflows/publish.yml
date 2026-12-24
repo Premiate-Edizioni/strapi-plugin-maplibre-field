@@ -21,8 +21,10 @@ jobs:
       matrix:
         node-version: ['22', '24', '26']
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node-version }}
           # Same reason as in ci.yml: the latest patch of each line, not a cached older one.
@@ -30,6 +32,9 @@ jobs:
       # Same pin as ci.yml, and for the same reason: see the comment there.
       - run: npm i -g npm@11
       - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
       - run: npm run build
       - run: npm run verify
       - run: npm test
@@ -37,19 +42,34 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
+    # Approval gate and tag restriction are configured on this environment in the repository
+    # settings (Settings -> Environments -> npm). Without any rules it is just a label.
+    environment: npm
     permissions:
       id-token: write # Required to mint the OIDC token for Trusted Publishing
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       # Node 24, not 22: several reports on npm/cli#8730 show the OIDC token exchange failing on
       # Node 22 even with npm upgraded past the 11.5.1 minimum, and succeeding on 24.
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           # Latest patch of the line; see the test job above.
           check-latest: true
           registry-url: 'https://registry.npmjs.org'
+      # A tag push triggers this workflow; make sure the tag names the version about to be
+      # published rather than an older or newer one.
+      - name: Check tag matches package version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
       # Before `npm ci`, not after: this is the same pin the other jobs use, and it doubles as
       # the npm upgrade Trusted Publishing needs (npm/cli#8730 puts the minimum at 11.5.1).
       # Pinned rather than @latest so npm 12 cannot change the install behaviour of a release

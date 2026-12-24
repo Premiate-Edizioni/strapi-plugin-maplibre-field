@@ -83,8 +83,6 @@ export default [
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          "connect-src": ["'self'", "https:"],
-          "img-src": ["'self'", "data:", "blob:"],
           // MapLibre parses tiles in a Web Worker. `'self'` is the part that matters: the
           // plugin serves that worker from your own Strapi instance.
           "worker-src": ["'self'", "blob:"],
@@ -96,6 +94,11 @@ export default [
   // ... other middlewares
 ];
 ```
+
+Strapi's default CSP already allows tile and geocoder requests (`connect-src`) and images
+(`img-src`), so `worker-src` is the only directive the plugin needs. If you narrow `connect-src`
+yourself, include the hosts of your map style, tiles, geocoding service and POI sources — see
+the [Configuration Guide](https://github.com/Premiate-Edizioni/strapi-plugin-maplibre-field/blob/main/docs/CONFIGURATION.md#security-middleware).
 
 ### 3. Add map field to content type
 

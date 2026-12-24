@@ -266,8 +266,8 @@ interface POISource {
 
 ## Security Middleware
 
-MapLibre GL requires specific Content Security Policy (CSP) directives to function properly. Open
-`config/middlewares.ts` and update the security middleware:
+MapLibre GL does its tile parsing in a Web Worker, so the plugin needs one addition to Strapi's
+Content Security Policy (CSP). Open `config/middlewares.ts` and add `worker-src`:
 
 ```typescript
 // config/middlewares.ts
@@ -279,10 +279,6 @@ export default [
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          "connect-src": ["'self'", "https:"],
-          "script-src": ["'self'", "'unsafe-inline'"],
-          "img-src": ["'self'", "data:", "blob:"],
-          "media-src": ["'self'", "data:", "blob:"],
           "worker-src": ["'self'", "blob:"], // Required for MapLibre workers
           upgradeInsecureRequests: null,
         },
@@ -303,10 +299,33 @@ export default [
 ### Why these directives
 
 - `worker-src: ["'self'", "blob:"]` — MapLibre does its tile parsing in Web Workers. `'self'` is required because the plugin serves the maplibre-gl worker from your own Strapi instance (`/maplibre-field/worker/...`); `blob:` covers the worker maplibre-gl builds at runtime in some setups. Listing only `blob:` will block the map on maplibre-gl v6.
-- `img-src`/`media-src: ["data:", "blob:"]` — map tiles and markers use data URIs.
-- `connect-src: ["https:"]` — allows fetching tiles from external servers.
+- Everything else the plugin needs is already in Strapi's defaults, which `useDefaults: true` keeps:
+  `connect-src 'self' https:`, `img-src 'self' data: blob: …` and `media-src 'self' data: blob:`.
+- No `script-src` change is needed. The admin and the MapLibre bundle load as same-origin scripts under Strapi's default `script-src 'self'`. Map style and tile providers (OpenFreeMap, MapTiler, Stadia Maps, …) only serve fetched data, not inline scripts, so **do not add `'unsafe-inline'` to `script-src` for this plugin**. In development Strapi adds it to the admin path by itself for Vite's hot reload.
 
-Without these directives, the map will not display or function correctly.
+Without `worker-src`, the map will not start.
+
+### Narrowing `connect-src`
+
+Strapi's default `connect-src` allows any HTTPS host. To restrict it, list the hosts your
+installation actually uses: the style URL, the tile and glyph/sprite hosts it references (often
+different from the style host), your geocoding endpoint, and every POI source. For example:
+
+```typescript
+directives: {
+  "connect-src": [
+    "'self'",
+    "https://tiles.openfreemap.org", // map style and tiles
+    "https://nominatim.openstreetmap.org", // geocoding
+    "https://api.example.com", // POI GeoJSON or PMTiles source
+  ],
+  "worker-src": ["'self'", "blob:"],
+  upgradeInsecureRequests: null,
+}
+```
+
+A custom style served from another host may reference tiles from a CDN; check its `sources` in
+the style JSON and add each origin, or the map will load the style but leave tiles blank.
 
 ### The worker endpoint
 

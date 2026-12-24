@@ -17,6 +17,7 @@ npm run watch               # build watcher (strapi-plugin watch)
 npx strapi-plugin watch:link  # build watcher + push to a yalc-linked host app
 npm run typecheck:watch     # tsc --watch, without a build
 npm run verify              # verify plugin structure
+npm run typecheck           # tsc --noEmit
 npm test                    # run tests once (npm run test:watch for watch mode)
 npm run lint                # eslint
 npm run lint:fix            # eslint --fix

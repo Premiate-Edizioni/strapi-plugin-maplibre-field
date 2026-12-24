@@ -81,6 +81,13 @@ describe('worker controller', () => {
 
       expect(ctx.headers['Cache-Control']).toBe('no-cache');
     });
+
+    test('sends nosniff so the browser does not re-interpret the response', async () => {
+      const { ctx, run } = getWorker('maplibre-gl-worker.mjs');
+      await run();
+
+      expect(ctx.headers['X-Content-Type-Options']).toBe('nosniff');
+    });
   });
 
   describe('rejecting anything else', () => {

@@ -106,8 +106,8 @@ Strapi's Vite dev server re-optimises its dependency cache from the `node_module
 cold start, so it always picks up whatever yalc last pushed — no cache-clearing, no editor-side
 config. It only needs to be *running*; if it wasn't started yet in this session, start it once.
 
-For a pure type-check without a build (e.g. quick IDE-driven feedback), `npm run typecheck:watch`
-still runs `tsc --watch`.
+For a pure type-check without a build run `npm run typecheck`; for live feedback while editing,
+`npm run typecheck:watch` runs `tsc --watch`.
 
 ## Project Structure
 
@@ -173,6 +173,9 @@ npm run lint:fix
 
 # Check formatting
 npm run format:check
+
+# Type-check
+npm run typecheck
 
 # Build the plugin
 npm run build

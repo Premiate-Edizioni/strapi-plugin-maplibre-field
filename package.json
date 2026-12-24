@@ -42,6 +42,7 @@
   "scripts": {
     "build": "strapi-plugin build",
     "watch": "strapi-plugin watch",
+    "typecheck": "tsc --noEmit",
     "typecheck:watch": "tsc --watch --preserveWatchOutput",
     "verify": "strapi-plugin verify",
     "test": "vitest run",
@@ -50,7 +51,7 @@
     "lint:fix": "eslint admin/src server/src tests --fix",
     "format": "prettier --write \"admin/src/**/*.{ts,tsx}\" \"server/src/**/*.ts\" \"tests/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"admin/src/**/*.{ts,tsx}\" \"server/src/**/*.ts\" \"tests/**/*.{ts,tsx}\"",
-    "prepublishOnly": "npm run build && npm run verify && npm test"
+    "prepublishOnly": "npm run build && npm run verify && npm run typecheck && npm test"
   },
   "dependencies": {
     "maplibre-gl": "^6.4.1",
