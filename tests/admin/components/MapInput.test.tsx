@@ -10,6 +10,7 @@ import {
 import { IntlProvider } from 'react-intl';
 import { DesignSystemProvider } from '@strapi/design-system';
 import * as maplibregl from 'maplibre-gl';
+import { POI_CIRCLE_LAYER_ID } from '../../../admin/src/components/MapInput/poi-layers';
 
 // vi.mock factories run before the module body, so anything they close over has to be hoisted too.
 const {
@@ -18,7 +19,10 @@ const {
   mockMarkers,
   mockSearchBoxProps,
   mockToggleNotification,
+  mockFocusRef,
 } = vi.hoisted(() => ({
+  // The callback ref returned by Strapi's useFocusInputField, called with (field name, element)
+  mockFocusRef: vi.fn(),
   mockSearchBoxProps: vi.fn(),
   mockToggleNotification: vi.fn(),
   // Every Marker the component creates, newest last
@@ -80,6 +84,9 @@ const {
     getSource: vi.fn(() => undefined),
     addSource: vi.fn(),
     addLayer: vi.fn(),
+    removeLayer: vi.fn(),
+    removeSource: vi.fn(),
+    setPaintProperty: vi.fn(),
     remove: vi.fn(),
   },
 }));
@@ -96,6 +103,8 @@ vi.mock('@strapi/strapi/admin', () => ({
   useNotification: () => ({
     toggleNotification: mockToggleNotification,
   }),
+  // The real one reads the URL and needs a router
+  useFocusInputField: (name: string) => (element: unknown) => mockFocusRef(name, element),
 }));
 
 // Mock usePluginConfig hook with stable reference
@@ -104,13 +113,20 @@ vi.mock('../../../admin/src/hooks/usePluginConfig', () => ({
 }));
 
 // Mock SearchBox component, capturing the props it receives (e.g. poiSources)
-vi.mock('../../../admin/src/components/MapInput/SearchBox', () => ({
-  __esModule: true,
-  default: (props: any) => {
-    mockSearchBoxProps(props);
-    return <div>SearchBox</div>;
-  },
-}));
+vi.mock('../../../admin/src/components/MapInput/SearchBox', async () => {
+  const { forwardRef } = await import('react');
+  return {
+    __esModule: true,
+    default: forwardRef<HTMLDivElement, any>((props, ref) => {
+      mockSearchBoxProps(props);
+      return (
+        <div ref={ref} tabIndex={-1}>
+          SearchBox
+        </div>
+      );
+    }),
+  };
+});
 
 // Mock other MapInput components
 vi.mock('../../../admin/src/components/MapInput/basemap-control', () => ({
@@ -178,6 +194,10 @@ vi.mock('maplibre-gl', () => {
     };
     this.getLngLat = () => record.lngLat;
     this.addTo = () => this;
+    this.setDraggable = (draggable: boolean) => {
+      record.options.draggable = draggable;
+      return this;
+    };
     this.on = (event: string, handler: () => void) => {
       record.handlers[event] = handler;
       return this;
@@ -212,18 +232,33 @@ const dragMarkerTo = (lng: number, lat: number) => {
   });
 };
 
-const MockMapInput = (props: any) => (
+const MockMapInput = ({ inputRef, ...props }: any) => (
   <DesignSystemProvider locale="en">
     <IntlProvider locale="en" messages={{}}>
-      <MapInput {...props} />
+      <MapInput ref={inputRef} {...props} />
     </IntlProvider>
   </DesignSystemProvider>
 );
 
+/** Feeds what the field saves back into it, as Strapi's form does. */
+const ControlledMapInput = ({ value: initialValue, onChange, ...props }: any) => {
+  const [value, setValue] = React.useState(initialValue);
+  return (
+    <MockMapInput
+      {...props}
+      value={value}
+      onChange={(event: any) => {
+        setValue(event.target.value);
+        onChange(event);
+      }}
+    />
+  );
+};
+
 describe('MapInput Component', () => {
   const mockOnChange = vi.fn();
   const defaultProps = {
-    intlLabel: { id: 'test.label', defaultMessage: 'Map' },
+    label: 'Map',
     name: 'testMap',
     onChange: mockOnChange,
     value: null,
@@ -243,6 +278,50 @@ describe('MapInput Component', () => {
     render(<MockMapInput {...defaultProps} />);
     // Field.Label renders a <label>; a Typography copying its variant/colour/weight renders a <span>.
     expect(screen.getByText('Map').tagName).toBe('LABEL');
+  });
+
+  describe('what Strapi says about the field', () => {
+    test('is labelled with its own name, so two map fields can be told apart', () => {
+      render(<MockMapInput {...defaultProps} label="Venue" />);
+      expect(screen.getByText('Venue').tagName).toBe('LABEL');
+      expect(screen.queryByText('Map')).not.toBeInTheDocument();
+    });
+
+    test.each([undefined, ''])('falls back to the attribute name when the label is %j', (label) => {
+      render(<MockMapInput {...defaultProps} label={label} />);
+      expect(screen.getByText('testMap').tagName).toBe('LABEL');
+    });
+
+    test('shows the description set in "Configure the view"', () => {
+      render(<MockMapInput {...defaultProps} hint="Where the event takes place" />);
+      expect(screen.getByText('Where the event takes place')).toBeInTheDocument();
+    });
+
+    test('shows the validation error', () => {
+      render(<MockMapInput {...defaultProps} error="This value is required." />);
+      expect(screen.getByText('This value is required.')).toBeInTheDocument();
+    });
+
+    test('marks a required field', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} />);
+      expect(screen.getByText('Map')).not.toHaveTextContent('*');
+      rerender(<MockMapInput {...defaultProps} required />);
+      expect(screen.getByText('Map')).toHaveTextContent('Map*');
+    });
+
+    test('shows the localization icon Strapi puts beside the label', () => {
+      render(<MockMapInput {...defaultProps} labelAction={<span>localized</span>} />);
+      expect(screen.getByText('localized')).toBeInTheDocument();
+    });
+
+    test('gives the search box to the ref and to the focus from the URL', () => {
+      const inputRef = React.createRef<HTMLElement>();
+      mockFocusRef.mockClear();
+      render(<MockMapInput {...defaultProps} inputRef={inputRef} />);
+      const searchBox = screen.getByText('SearchBox');
+      expect(inputRef.current).toBe(searchBox);
+      expect(mockFocusRef).toHaveBeenCalledWith('testMap', searchBox);
+    });
   });
 
   test('creates a MapLibre map in its own container, on the configured view', () => {
@@ -269,12 +348,26 @@ describe('MapInput Component', () => {
     expect(frame.borderTopColor).toBe('rgb(220, 220, 228)');
   });
 
-  test('displays initial coordinates when value is null', () => {
+  test('shows no location when there is none, not the centre of the map', () => {
     render(<MockMapInput {...defaultProps} />);
-    // With our mocked config, defaultCenter is [10, 45]
-    expect(screen.getByDisplayValue('45, 10')).toBeInTheDocument();
-    // With no location picked yet, Name and Address are both there but empty
-    expect(screen.getAllByDisplayValue('')).toHaveLength(2);
+    for (const field of ['Name', 'Latitude, longitude', 'Address']) {
+      expect(screen.getByLabelText(field)).toHaveValue('');
+      expect(screen.getByLabelText(field)).toHaveAttribute('placeholder', '—');
+    }
+    expect(screen.queryByRole('button', { name: 'Copy coordinates' })).not.toBeInTheDocument();
+    // The pin is still there to be dragged onto the first point
+    expect(mockMarkers[mockMarkers.length - 1].lngLat).toEqual({ lng: 10, lat: 45 });
+  });
+
+  test('does not call an empty field "Null Island" when the map opens on [0, 0]', () => {
+    const { defaultCenter } = mockPluginConfig;
+    mockPluginConfig.defaultCenter = [0, 0];
+    try {
+      render(<MockMapInput {...defaultProps} />);
+      expect(screen.getByLabelText('Name')).toHaveValue('');
+    } finally {
+      mockPluginConfig.defaultCenter = defaultCenter;
+    }
   });
 
   test('displays coordinates from value prop', () => {
@@ -291,7 +384,8 @@ describe('MapInput Component', () => {
   });
 
   test('shows the coordinates latitude first, in the one field the copy button copies', () => {
-    render(<MockMapInput {...defaultProps} />);
+    const value = { type: 'Feature', geometry: { type: 'Point', coordinates: [10, 45] } };
+    render(<MockMapInput {...defaultProps} value={value} />);
     expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45, 10');
   });
 
@@ -434,7 +528,9 @@ describe('MapInput Component', () => {
     });
     mockMapInstance.easeTo.mockClear();
 
-    render(<MockMapInput {...defaultProps} value={value} />);
+    render(<ControlledMapInput {...defaultProps} value={value} />);
+    // The opening view centres on the saved point too: only what the drop does counts here
+    mockMapInstance.easeTo.mockClear();
     dragMarkerTo(9.19, 45.4642);
 
     await waitFor(() => expect(mockMapInstance.easeTo).toHaveBeenCalled());
@@ -448,7 +544,7 @@ describe('MapInput Component', () => {
     mockMapInstance.flyTo.mockClear();
     mockMapInstance.easeTo.mockClear();
 
-    render(<MockMapInput {...defaultProps} />);
+    render(<ControlledMapInput {...defaultProps} />);
     const { onSelectResult } =
       mockSearchBoxProps.mock.calls[mockSearchBoxProps.mock.calls.length - 1][0];
 
@@ -467,7 +563,7 @@ describe('MapInput Component', () => {
     mockMapInstance.flyTo.mockClear();
     mockMapInstance.easeTo.mockClear();
 
-    render(<MockMapInput {...defaultProps} />);
+    render(<ControlledMapInput {...defaultProps} />);
     const { onSelectCoordinates } =
       mockSearchBoxProps.mock.calls[mockSearchBoxProps.mock.calls.length - 1][0];
 
@@ -496,7 +592,7 @@ describe('MapInput Component', () => {
   });
 
   test('a point placed on the map is saved and shown with 7 decimals, not floating-point noise', async () => {
-    render(<MockMapInput {...defaultProps} />);
+    render(<ControlledMapInput {...defaultProps} />);
 
     dragMarkerTo(12.4685157063123, 41.85624318419025);
 
@@ -508,7 +604,7 @@ describe('MapInput Component', () => {
 
   test('dragging the main marker updates coordinates when no POI is nearby', async () => {
     // findNearestPOI is mocked to return null, i.e. nothing within snap radius
-    render(<MockMapInput {...defaultProps} />);
+    render(<ControlledMapInput {...defaultProps} />);
 
     dragMarkerTo(9.19, 45.4642);
 
@@ -623,7 +719,7 @@ describe('MapInput Component', () => {
       distance: 3,
     } as any);
 
-    render(<MockMapInput {...defaultProps} value={value} />);
+    render(<ControlledMapInput {...defaultProps} value={value} />);
     const marker = mockMarkers[mockMarkers.length - 1];
     dragMarkerTo(9.20003, 45.47002);
 
@@ -833,6 +929,465 @@ describe('MapInput Component', () => {
       Object.assign(mockPluginConfig, original);
       mockMapInstance.getLayer.mockImplementation(() => null);
     }
+  });
+
+  describe('disabled: no update permission, Published tab, or a field shared between locales', () => {
+    const original = {
+      poiDisplayEnabled: mockPluginConfig.poiDisplayEnabled,
+      poiSources: mockPluginConfig.poiSources,
+    };
+    const saved = JSON.stringify({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.195, 45.464] },
+      properties: { name: 'Duomo' },
+    });
+    const searchResult = {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.25, 45.5] },
+      properties: { name: 'Parco Lambro', source: 'parks' },
+    };
+    const mapHandler = (event: string) =>
+      mockMapInstance.on.mock.calls.find(([name]) => name === event)![1] as (evt: unknown) => void;
+    const searchBoxProps = () => mockSearchBoxProps.mock.lastCall![0];
+    const lastMarker = () => mockMarkers[mockMarkers.length - 1];
+    /** Lets every already resolved promise run its continuations. */
+    const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+
+    beforeEach(() => {
+      mockMapInstance.on.mockClear();
+      mockMapInstance.flyTo.mockClear();
+      mockSearchBoxProps.mockClear();
+      vi.mocked(queryNominatim).mockClear();
+    });
+
+    afterEach(() => {
+      Object.assign(mockPluginConfig, original);
+      mockMapInstance.getLayer.mockImplementation(() => null);
+      mockMapInstance.queryRenderedFeatures.mockImplementation(() => []);
+      mockMapInstance.getZoom.mockReturnValue(5);
+    });
+
+    const expectNothingPicked = async () => {
+      await settle();
+      expect(queryNominatim).not.toHaveBeenCalled();
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+      expect(mockMapInstance.flyTo).not.toHaveBeenCalled();
+    };
+
+    test('the pin cannot be dragged, and follows the prop without being recreated', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      const created = mockMarkers.length;
+      expect(lastMarker().options.draggable).toBe(false);
+
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled={false} />);
+      expect(lastMarker().options.draggable).toBe(true);
+
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(lastMarker().options.draggable).toBe(false);
+      expect(mockMarkers).toHaveLength(created);
+    });
+
+    test('a drop that still arrives is ignored, and the pin goes back', async () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      dragMarkerTo(9.3, 45.6);
+      await expectNothingPicked();
+      expect(lastMarker().lngLat).toEqual({ lng: 9.195, lat: 45.464 });
+    });
+
+    test('a double-click places nothing and is left to MapLibre, which zooms', async () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      const preventDefault = vi.fn();
+      act(() => void mapHandler('dblclick')({ lngLat: { lng: 9.3, lat: 45.6 }, preventDefault }));
+      await expectNothingPicked();
+      expect(preventDefault).not.toHaveBeenCalled();
+    });
+
+    test('clicking a PMTiles POI selects nothing', async () => {
+      mockPluginConfig.poiDisplayEnabled = true;
+      mockPluginConfig.poiSources = [
+        {
+          id: 'parks',
+          name: 'Parks',
+          apiUrl: 'https://tiles.test/parks.pmtiles',
+          type: 'pmtiles',
+          sourceLayer: 'parks',
+        } as any,
+      ];
+      mockMapInstance.getLayer.mockImplementation(((id: string) =>
+        id === 'pmtiles-circle-parks' ? {} : null) as any);
+      mockMapInstance.queryRenderedFeatures.mockReturnValue([
+        {
+          id: 7,
+          layer: { id: 'pmtiles-circle-parks' },
+          geometry: { coordinates: [9.18, 45.47] },
+          properties: { name: 'Parco Sempione' },
+        },
+      ] as any);
+
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      act(() => void mapHandler('click')({ point: { x: 0, y: 0 } }));
+      await expectNothingPicked();
+    });
+
+    test('clicking a GeoJSON POI selects nothing', async () => {
+      mockPluginConfig.poiDisplayEnabled = true;
+      mockPluginConfig.poiSources = [
+        { id: 'spots', name: 'Skatespots', apiUrl: 'https://poi.test/spots.geojson' },
+      ];
+      mockMapInstance.getZoom.mockReturnValue(12);
+      mockMapInstance.addSource.mockClear();
+      vi.mocked(queryPOIsForViewport).mockResolvedValueOnce([
+        {
+          id: 'spot',
+          name: 'Spot',
+          type: 'poi',
+          coordinates: [9, 45],
+          source: 'custom',
+          layerId: 'spots',
+        },
+      ] as any);
+
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      act(() => void mapHandler('style.load')(undefined));
+      // Drawn as usual: a read-only field still shows its POIs
+      await waitFor(() =>
+        expect(mockMapInstance.addSource).toHaveBeenCalledWith('poi-markers', expect.anything())
+      );
+      mockMapInstance.getLayer.mockImplementation(((id: string) =>
+        id === POI_CIRCLE_LAYER_ID ? {} : null) as any);
+      mockMapInstance.queryRenderedFeatures.mockReturnValue([
+        { id: 'spot', layer: { id: POI_CIRCLE_LAYER_ID }, properties: { name: 'Spot' } },
+      ] as any);
+
+      act(() => void mapHandler('click')({ point: { x: 0, y: 0 } }));
+      await expectNothingPicked();
+      // Nothing to click, so no pointer cursor inviting to
+      expect(mockMapInstance.on.mock.calls.map(([event]) => event)).not.toContain('mouseenter');
+    });
+
+    test('the search box is disabled, and its answers are ignored', async () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(searchBoxProps().disabled).toBe(true);
+      act(() => {
+        searchBoxProps().onSelectResult(searchResult);
+        searchBoxProps().onSelectCoordinates([9.3, 45.6]);
+      });
+      await expectNothingPicked();
+    });
+
+    test('the coordinates can still be copied', () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(screen.getByRole('button', { name: 'Copy coordinates' })).toBeEnabled();
+    });
+
+    test.each([
+      ['a drop', () => dragMarkerTo(9.3, 45.6)],
+      ['a search result', () => act(() => void searchBoxProps().onSelectResult(searchResult))],
+      [
+        'pasted coordinates',
+        () => act(() => void searchBoxProps().onSelectCoordinates([9.3, 45.6])),
+      ],
+    ])('%s still being looked up when the field is disabled is dropped', async (_, pick) => {
+      let answer!: (value: { pois: [] }) => void;
+      vi.mocked(queryNominatim).mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)) as any
+      );
+      const { rerender } = render(<MockMapInput {...defaultProps} value={saved} />);
+      pick();
+      expect(queryNominatim).toHaveBeenCalledTimes(1);
+
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      // Editable again before the answer: the pick stays dropped
+      rerender(<MockMapInput {...defaultProps} value={saved} />);
+      await act(async () => answer({ pois: [] }));
+      await settle();
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+      expect(lastMarker().lngLat).toEqual({ lng: 9.195, lat: 45.464 });
+    });
+  });
+
+  describe('follows the form value', () => {
+    const feature = (coordinates: [number, number], properties: Record<string, unknown> = {}) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates },
+      properties,
+    });
+    const duomo = JSON.stringify(
+      feature([9.1919, 45.4641], { name: 'Duomo', address: 'Piazza del Duomo, Milano' })
+    );
+    const lambro = JSON.stringify(
+      feature([9.25, 45.5], { name: 'Parco Lambro', address: 'Via Feltre, Milano' })
+    );
+    const lastMarker = () => mockMarkers[mockMarkers.length - 1];
+    const searchBoxProps = () => mockSearchBoxProps.mock.lastCall![0];
+    const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    /** Holds back the next reverse lookup until it is told to answer. */
+    const holdLookup = () => {
+      let answer!: (value: { pois: [] }) => void;
+      vi.mocked(queryNominatim).mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)) as any
+      );
+      return async () => {
+        await act(async () => answer({ pois: [] }));
+        await settle();
+      };
+    };
+
+    beforeEach(() => {
+      mockMapInstance.easeTo.mockClear();
+      vi.mocked(queryNominatim).mockClear();
+    });
+
+    // Moving to Strapi's Published tab unmounts the field while the lookup is still running
+    test.each([
+      ['a drop', () => dragMarkerTo(9.3, 45.6)],
+      [
+        'a search result',
+        () =>
+          act(
+            () =>
+              void searchBoxProps().onSelectResult(
+                feature([9.3, 45.6], { name: 'Bar', source: 'custom' })
+              )
+          ),
+      ],
+    ])('%s still being looked up when the field goes away is dropped', async (_, pick) => {
+      const answer = holdLookup();
+      const { unmount } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      pick();
+      expect(queryNominatim).toHaveBeenCalledTimes(1);
+      unmount();
+      await answer();
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+    });
+
+    test('shows a value changed from outside, as "discard changes" does', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      rerender(<MockMapInput {...defaultProps} value={lambro} />);
+
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45.5, 9.25');
+      expect(screen.getByLabelText('Name')).toHaveValue('Parco Lambro');
+      expect(screen.getByLabelText('Address')).toHaveValue('Via Feltre, Milano');
+      expect(lastMarker().lngLat).toEqual({ lng: 9.25, lat: 45.5 });
+      expect(mockMapInstance.easeTo).toHaveBeenLastCalledWith({ center: [9.25, 45.5] });
+    });
+
+    test('goes back to the configured view when the value is emptied', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      mockMapInstance.jumpTo.mockClear();
+      rerender(<MockMapInput {...defaultProps} value={null} />);
+
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('');
+      expect(screen.getByLabelText('Name')).toHaveValue('');
+      expect(screen.getByLabelText('Address')).toHaveValue('');
+      expect(lastMarker().lngLat).toEqual({ lng: 10, lat: 45 });
+      expect(mockMapInstance.jumpTo).toHaveBeenLastCalledWith({ center: [10, 45], zoom: 5 });
+    });
+
+    test('shows only what the form holds, not a pick the form did not take', async () => {
+      render(<MockMapInput {...defaultProps} value={duomo} />);
+      dragMarkerTo(9.3, 45.6);
+      await waitFor(() => expect(mockOnChange).toHaveBeenCalledTimes(1));
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45.4641, 9.1919');
+    });
+
+    test('renders a value written through the API without properties', () => {
+      const value = { type: 'Feature', geometry: { type: 'Point', coordinates: [9.25, 45.5] } };
+      render(<MockMapInput {...defaultProps} value={value} />);
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45.5, 9.25');
+      expect(screen.getByLabelText('Name')).toHaveValue('');
+    });
+
+    test('a lookup still running when the value changes does not overwrite it', async () => {
+      const answer = holdLookup();
+      const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      dragMarkerTo(9.3, 45.6);
+      rerender(<MockMapInput {...defaultProps} value={lambro} />);
+      await answer();
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+      expect(lastMarker().lngLat).toEqual({ lng: 9.25, lat: 45.5 });
+    });
+
+    test('a save returning the same value as an object does not drop a running lookup', async () => {
+      const answer = holdLookup();
+      const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      dragMarkerTo(9.3, 45.6);
+      // Postgres stores jsonb, which does not keep the order of the keys
+      const { type, geometry, properties } = JSON.parse(duomo);
+      const reordered = {
+        properties: { address: properties.address, name: properties.name },
+        geometry: { coordinates: geometry.coordinates, type: geometry.type },
+        type,
+      };
+      rerender(<MockMapInput {...defaultProps} value={reordered} />);
+      await answer();
+
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+    });
+
+    test('a search dropped by a change from outside does not stop the map recentring', async () => {
+      const answer = holdLookup();
+      const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      // Not from Nominatim, so its administrative levels are looked up
+      act(() => void searchBoxProps().onSelectResult(feature([9.3, 45.6], { source: 'parks' })));
+      mockMapInstance.easeTo.mockClear();
+      rerender(<MockMapInput {...defaultProps} value={lambro} />);
+      expect(mockMapInstance.easeTo).toHaveBeenCalledWith({ center: [9.25, 45.5] });
+      await answer();
+      expect(mockOnChange).not.toHaveBeenCalled();
+    });
+
+    test('searching the place already saved does not stop the next drop recentring', async () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      await act(async () =>
+        searchBoxProps().onSelectResult(
+          feature([9.1919, 45.4641], { name: 'Duomo', source: 'nominatim' })
+        )
+      );
+      mockMapInstance.easeTo.mockClear();
+      dragMarkerTo(9.3, 45.6);
+      await waitFor(() =>
+        expect(mockMapInstance.easeTo).toHaveBeenCalledWith({ center: [9.3, 45.6] })
+      );
+    });
+
+    describe('the highlighted POI', () => {
+      const original = {
+        poiDisplayEnabled: mockPluginConfig.poiDisplayEnabled,
+        poiSources: mockPluginConfig.poiSources,
+      };
+      const setData = vi.fn();
+
+      afterEach(() => {
+        Object.assign(mockPluginConfig, original);
+        mockMapInstance.getZoom.mockReturnValue(5);
+        mockMapInstance.getSource.mockImplementation(() => undefined);
+        mockMapInstance.getLayer.mockImplementation(() => null);
+        mockMapInstance.queryRenderedFeatures.mockImplementation(() => []);
+      });
+
+      const highlighted = () =>
+        setData.mock.lastCall![0].features.some((f: any) => f.properties.isSelected);
+
+      test.each([
+        ['the field is disabled', { value: duomo, disabled: true }],
+        ['the value changes from outside', { value: lambro }],
+      ])('is dropped with its pick when %s', async (_, change) => {
+        mockPluginConfig.poiDisplayEnabled = true;
+        mockPluginConfig.poiSources = [
+          { id: 'spots', name: 'Skatespots', apiUrl: 'https://poi.test/spots.geojson' },
+        ];
+        mockMapInstance.getZoom.mockReturnValue(12);
+        mockMapInstance.on.mockClear();
+        const spot = { id: 'spot', name: 'Spot', type: 'poi', coordinates: [9, 45] };
+        vi.mocked(queryPOIsForViewport).mockResolvedValue([
+          { ...spot, source: 'custom', layerId: 'spots' },
+        ] as any);
+        mockMapInstance.getSource.mockImplementation((() => ({ setData })) as any);
+        mockMapInstance.getLayer.mockImplementation((() => ({})) as any);
+        mockMapInstance.queryRenderedFeatures.mockReturnValue([
+          { id: 'spot', layer: { id: POI_CIRCLE_LAYER_ID }, properties: { name: 'Spot' } },
+        ] as any);
+        const handler = (event: string) =>
+          mockMapInstance.on.mock.calls.find(([name]) => name === event)![1] as (e: any) => void;
+        setData.mockClear();
+
+        const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
+        act(() => void handler('style.load')(undefined));
+        await waitFor(() => expect(setData).toHaveBeenCalled());
+        const answer = holdLookup();
+        act(() => void handler('click')({ point: { x: 0, y: 0 } }));
+        expect(highlighted()).toBe(true);
+
+        rerender(<MockMapInput {...defaultProps} {...change} />);
+        await answer();
+        expect(mockOnChange).not.toHaveBeenCalled();
+        expect(highlighted()).toBe(false);
+        vi.mocked(queryPOIsForViewport).mockResolvedValue([]);
+      });
+    });
+  });
+
+  describe('clearing the location', () => {
+    const duomo = JSON.stringify({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.1919, 45.4641] },
+      properties: { name: 'Duomo', address: 'Piazza del Duomo, Milano' },
+    });
+    const clearButton = () => screen.queryByRole('button', { name: 'Clear location' });
+
+    test('empties the field and goes back to the configured view', () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      mockMapInstance.jumpTo.mockClear();
+      fireEvent.click(clearButton()!);
+
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(mockOnChange).toHaveBeenCalledWith({
+        target: { name: 'testMap', value: null, type: 'json' },
+      });
+      for (const field of ['Name', 'Latitude, longitude', 'Address']) {
+        expect(screen.getByLabelText(field)).toHaveValue('');
+      }
+      expect(mockMarkers[mockMarkers.length - 1].lngLat).toEqual({ lng: 10, lat: 45 });
+      expect(mockMapInstance.jumpTo).toHaveBeenLastCalledWith({ center: [10, 45], zoom: 5 });
+    });
+
+    test('moves the focus to the search box, as the button is gone', () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      fireEvent.click(clearButton()!);
+      expect(clearButton()).not.toBeInTheDocument();
+      expect(screen.getByText('SearchBox')).toHaveFocus();
+    });
+
+    test('is not offered without a location, or when the field is disabled', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={null} />);
+      expect(clearButton()).not.toBeInTheDocument();
+      rerender(<MockMapInput {...defaultProps} value={duomo} disabled />);
+      expect(clearButton()).not.toBeInTheDocument();
+      rerender(<MockMapInput {...defaultProps} value={duomo} />);
+      expect(clearButton()).toBeInTheDocument();
+    });
+
+    test('is offered for a stored value that cannot be read, so it can be removed', () => {
+      const swapped = { type: 'Feature', geometry: { type: 'Point', coordinates: [45.4, -120] } };
+      render(<ControlledMapInput {...defaultProps} value={swapped} />);
+      expect(screen.queryByRole('button', { name: 'Copy coordinates' })).not.toBeInTheDocument();
+      fireEvent.click(clearButton()!);
+      expect(mockOnChange).toHaveBeenCalledWith({
+        target: { name: 'testMap', value: null, type: 'json' },
+      });
+      expect(clearButton()).not.toBeInTheDocument();
+    });
+
+    test('stays empty when a lookup started before it answers', async () => {
+      let answer!: (value: { pois: [] }) => void;
+      vi.mocked(queryNominatim).mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)) as any
+      );
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      dragMarkerTo(9.3, 45.6);
+      fireEvent.click(clearButton()!);
+      await act(async () => answer({ pois: [] }));
+
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('');
+    });
+
+    test('a point can be picked again afterwards', async () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      fireEvent.click(clearButton()!);
+      dragMarkerTo(9.3, 45.6);
+      await waitFor(() =>
+        expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45.6, 9.3')
+      );
+    });
   });
 
   describe('search sees the live layer-control toggle, not just the config default', () => {

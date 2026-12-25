@@ -50,16 +50,21 @@ export interface SearchBoxProps {
     properties: Record<string, unknown> | null;
     id?: string | number;
   }[];
+  disabled?: boolean;
 }
 
-const SearchBox: React.FC<SearchBoxProps> = ({
-  onSelectResult,
-  onSelectCoordinates,
-  nominatimUrl,
-  poiSearchEnabled,
-  poiSources,
-  queryMapFeatures,
-}) => {
+const SearchBox = React.forwardRef<HTMLInputElement, SearchBoxProps>(function SearchBox(
+  {
+    onSelectResult,
+    onSelectCoordinates,
+    nominatimUrl,
+    poiSearchEnabled,
+    poiSources,
+    queryMapFeatures,
+    disabled = false,
+  },
+  ref
+) {
   const { formatMessage, locale } = useIntl();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -236,7 +241,9 @@ const SearchBox: React.FC<SearchBoxProps> = ({
       }}
     >
       <Combobox
+        ref={ref}
         name="location-search"
+        disabled={disabled}
         autocomplete="none"
         // On blur a combobox reverts the text to the selected option's label, and having none it
         // empties the box — wiping the search the moment focus moves to another field in the edit
@@ -312,6 +319,6 @@ const SearchBox: React.FC<SearchBoxProps> = ({
       </Combobox>
     </Box>
   );
-};
+});
 
 export default SearchBox;

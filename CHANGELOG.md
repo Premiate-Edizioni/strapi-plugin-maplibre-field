@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Clear the location** - A bin icon beside the copy button empties the field. Until now a location could be moved but not removed. See [USAGE.md](docs/USAGE.md#clearing-a-location).
+
+### Changed
+
+- **An empty field looks empty** - Without a location, the coordinates field showed the centre of the map as if it had been saved. It is now empty, and the pin stays on the map, ready to be dragged to the first point.
+
+### Fixed
+
+- **Every map field was labelled "Map"** - It now shows the field's own name, or the label set in "Configure the view". **You will see the label change after updating.**
+- **Description, required mark and validation errors were not shown** - They now appear as in Strapi's own fields, with the localization icon.
+- **The map could be edited when the field was read-only** - Without permission to update the field, in the Published tab, or in a field shared between locales, the pin could still be moved and a new place picked. You can now only look around the map and copy the coordinates.
+- **Discarded changes stayed on the map** - After discarding changes the field could still show the discarded point. It now always shows the value in the form.
+- **A location without `properties` crashed the field** - A value written through the API with only a `geometry` is now shown as a point without name or address. Invalid coordinates count as no location.
+
+### Removed
+
+- **The duplicate "Enable localization for this field" checkbox** - On a localized content type the field showed two: the plugin's, which never had any effect, and Strapi's, which works and stays. **If you had ticked only the plugin's, the field is not localized:** tick Strapi's, under "Extended settings", if you want a different location per locale. See [USAGE.md](docs/USAGE.md#localization-i18n).
+
 ## [1.10.3] - 2026-12-16
 
 ### Fixed

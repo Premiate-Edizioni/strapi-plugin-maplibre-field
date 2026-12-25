@@ -43,10 +43,11 @@ A lockfile diff with `libc` annotations appearing or disappearing is npm noise, 
 
 **Admin side (`admin/src/`):**
 
-- [index.tsx](admin/src/index.tsx) — plugin registration, custom field (`map`), edit-view hook registration, translations
+- [index.tsx](admin/src/index.tsx) — plugin registration, custom field (`map`), translations
 - [components/MapInput/index.tsx](admin/src/components/MapInput/index.tsx) — main field component: map interaction, POI fetching/snapping/search handling, marker, controls, worker configuration
 - [components/MapInput/useMaplibreMap.ts](admin/src/components/MapInput/useMaplibreMap.ts) — creates/removes the map, swaps styles, reports `isStyleLoaded`
 - [components/MapInput/useMapControl.ts](admin/src/components/MapInput/useMapControl.ts) — adds/removes one MapLibre `IControl`
+- [components/MapInput/location-value.ts](admin/src/components/MapInput/location-value.ts) — `parseLocationValue`: reads the form value (JSON string or object), `null` without a usable point
 - [components/MapInput/poi-layers.ts](admin/src/components/MapInput/poi-layers.ts) — pure, idempotent `syncPoiLayers` for GeoJSON and PMTiles POI sources/layers
 - [components/MapInput/SearchBox.tsx](admin/src/components/MapInput/SearchBox.tsx) — Combobox-based search combining Nominatim and POI results
 - [components/MapInput/basemap-control.tsx](admin/src/components/MapInput/basemap-control.tsx) and [layer-control.tsx](admin/src/components/MapInput/layer-control.tsx) — MapLibre `IControl` panels
@@ -55,7 +56,7 @@ A lockfile diff with `libc` annotations appearing or disappearing is npm noise, 
 - [hooks/usePluginConfig.ts](admin/src/hooks/usePluginConfig.ts) — fetches plugin config; fallback includes OpenFreeMap `mapStyles` and `[0, 0]` `defaultCenter`
 - [utils/maplibreWorker.ts](admin/src/utils/maplibreWorker.ts) — calls `setWorkerUrl()` before the first map; uses `globalThis.strapi?.backendURL` with a root-relative fallback
 - [utils/prefixPluginTranslations.ts](admin/src/utils/prefixPluginTranslations.ts) — leaves keys starting with `global.` unprefixed (Strapi's Settings > Plugins page reads `global.plugins.maplibre-field.description` in its own namespace)
-- [components/PluginIcon.tsx](admin/src/components/PluginIcon.tsx), [components/Initializer.tsx](admin/src/components/Initializer.tsx), [mutations/mutateEditViewHook.ts](admin/src/mutations/mutateEditViewHook.ts), [utils/pluginId.ts](admin/src/utils/pluginId.ts), [utils/getTrad.ts](admin/src/utils/getTrad.ts), [translations/*.json](admin/src/translations/) — icon, initializer, edit-view layout hook, IDs/translation keys, i18n (en, de, es, fr, it)
+- [components/PluginIcon.tsx](admin/src/components/PluginIcon.tsx), [components/Initializer.tsx](admin/src/components/Initializer.tsx), [utils/pluginId.ts](admin/src/utils/pluginId.ts), [utils/getTrad.ts](admin/src/utils/getTrad.ts), [translations/*.json](admin/src/translations/) — icon, initializer, IDs/translation keys, i18n (en, de, es, fr, it)
 
 **Server side (`server/src/`):**
 
@@ -92,8 +93,9 @@ From maplibre-gl **6.13** the worker is self-contained and `maplibre-gl-shared.m
 - **[poi-layers.ts](admin/src/components/MapInput/poi-layers.ts) is pure and idempotent.** Existing GeoJSON sources use `setData`, missing sources/layers are added, and disabled/unneeded ones are removed. It must survive being re-run after every style switch.
 - **`pmtiles://` protocol registration is global and happens once at module load; never unregister it.** A field unregistering on unmount broke PMTiles in other map fields still on screen.
 - **The location marker is created once per map** with a draggable `maplibregl.Marker`; a separate effect moves it, and `updateValues` also calls `setLngLat` directly because a drag snapping back to the same point would not change coordinates. Clicking the marker deliberately does nothing. Drag/drop uses `inputMethod: 'marker_drag'`.
-- **Race guards:** POI viewport requests carry a request id, and location picks use a selection id, so a slow older response cannot overwrite a newer view or pick. Keep these guards when adding async flows.
-- **Search/pick behavior:** picking a search result flies with `flyTo` to zoom 15; other ways of placing a point recentre with `easeTo` and do not change zoom. `cameraMovedBySearchRef` prevents the recentring effect from cancelling the search flight. Coordinates are rounded to 7 decimals in `updateValues`.
+- **The display is derived from `value`, never copied into state.** The form changes it on its own (discarding changes, switching locale). A value whose `locationKey` this field did not write drops the pick still being looked up. Strapi's props (`label`, `hint`, `error`, `required`, `labelAction`, `disabled`, ref) are honoured like its own inputs; every way of picking a point must check `disabled`.
+- **Race guards:** POI viewport requests carry a request id, and location picks use a selection id, so a slow older response cannot overwrite a newer view or pick; check a pick with `isCurrentPick` after every await. Keep these guards when adding async flows.
+- **Search/pick behavior:** picking a search result flies with `flyTo` to zoom 15; other ways of placing a point recentre with `easeTo` and do not change zoom. `cameraMovedBySearchRef` prevents the recentring effect from cancelling the search flight; it is set in `updateValues`, only when the write changes the point, so a dropped search never leaves it set. Coordinates are rounded to 7 decimals in `updateValues`.
 - **SearchBox uses Strapi's design-system `Combobox`.** `autocomplete="none"` is required (results come from a server); `open` is controlled; searching runs only on explicit Enter/chevron/arrow-key requests, never while typing (Nominatim policy). Backspace and clicks into the field must not trigger searches; `allowCustomValue` prevents blur from clearing the query/results. Keep the source name in words on a second line; the colored dot is only a redundant cue.
 - **Controls:** `MapControls` declares top-right controls in explicit order via `useMapControl` (fullscreen above navigation/compass/geolocate; basemap/layer controls sit below). `useMapControl` builds a fresh control on mount, so StrictMode double-mounts do not duplicate buttons. `useFullscreenPseudo` must be passed to `new maplibregl.FullscreenControl({ pseudo })`; native fullscreen has Firefox/Linux issues.
 - **Geolocate control** uses `trackUserLocation: true` (the button toggles location off on second press). Keep the accuracy circle click-through: [MapInput/index.tsx](admin/src/components/MapInput/index.tsx) injects `.maplibregl-user-location-accuracy-circle{pointer-events:none}` because a plain CSS file is extracted by the plugin build and never reaches the browser.

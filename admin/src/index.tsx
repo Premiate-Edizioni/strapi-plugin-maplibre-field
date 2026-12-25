@@ -1,21 +1,13 @@
+import type { ComponentType } from 'react';
+import type { StrapiApp } from '@strapi/strapi/admin';
 import pluginPkg from '../../package.json';
 import pluginId from './utils/pluginId';
 import getTrad from './utils/getTrad';
 import Initializer from './components/Initializer';
 import PluginIcon from './components/PluginIcon';
-import mutateEditViewHook from './mutations/mutateEditViewHook';
 import { prefixPluginTranslations } from './utils/prefixPluginTranslations';
 
 const name = pluginPkg.strapi.name;
-
-// Strapi admin app interface for plugin registration
-interface StrapiApp {
-  customFields: {
-    register: (config: Record<string, unknown>) => void;
-  };
-  registerPlugin: (config: Record<string, unknown>) => void;
-  registerHook: (name: string, hook: unknown) => void;
-}
 
 export default {
   register(app: StrapiApp) {
@@ -34,30 +26,9 @@ export default {
       },
       icon: PluginIcon,
       components: {
-        Input: async () =>
-          import(/* webpackChunkName: "input-component" */ './components/MapInput'),
-      },
-      options: {
-        advanced: [
-          {
-            sectionTitle: null,
-            items: [
-              {
-                name: 'options.pluginOptions.i18n.localized',
-                type: 'checkbox',
-                intlLabel: {
-                  id: getTrad('i18n.localized.label'),
-                  defaultMessage: 'Enable localization for this field',
-                },
-                intlDescription: {
-                  id: getTrad('i18n.localized.description'),
-                  defaultMessage: 'The field can have different values in each language',
-                },
-                defaultValue: false,
-              },
-            ],
-          },
-        ],
+        // Strapi types the component as taking no props, though it passes it the field's
+        Input: () =>
+          import('./components/MapInput') as unknown as Promise<{ default: ComponentType }>,
       },
     });
 
@@ -67,10 +38,6 @@ export default {
       isReady: false,
       name,
     });
-  },
-
-  bootstrap(app: StrapiApp) {
-    app.registerHook('Admin/CM/pages/EditView/mutate-edit-view-layout', mutateEditViewHook);
   },
 
   async registerTrads({ locales }: { locales: string[] }) {

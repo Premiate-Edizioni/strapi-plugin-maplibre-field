@@ -187,11 +187,9 @@ Simply select a new location using any of the four methods above. The new locati
 
 ### Clearing a Location
 
-1. Click the map field to open it
-2. The field will show as empty if no location is set
-3. To clear an existing location, you can:
-   - Delete the content in the readonly coordinate fields (if exposed)
-   - Or use the Strapi content editor to clear the entire field value
+Click the **bin icon** at the end of the coordinates field. Name, coordinates and address become empty, and the map goes back to its default view with the pin in the middle, ready to be placed again.
+
+The location is removed when you save the entry; until then, discarding your changes brings it back. The icon is only shown when there is something to remove and you may edit the field. It is also shown, without the copy button, when the stored value cannot be read as a location, for example one written through the API with latitude and longitude swapped. In a required field, an entry without a location cannot be published.
 
 ### Readonly Fields
 
@@ -201,11 +199,15 @@ Below the map, you'll see readonly fields displaying:
 - **Latitude, longitude**: The point, latitude first (e.g. `45.4601, 9.1901`)
 - **Address**: Full formatted address (if available)
 
-All three are always shown, in the same place, so the layout never shifts as you pick different kinds of location; a field is simply empty when the selected location has no value for it.
+All three are always shown, in the same place, so the layout never shifts as you pick different kinds of location; a field is simply empty when the selected location has no value for it. With no location at all, all three are empty: the pin on the map is then only a starting point, not a saved position.
 
 These fields are for reference only and cannot be edited directly. To change values, select a new location on the map.
 
 Latitude comes first, as on openstreetmap.org and Google Maps; the saved value keeps GeoJSON's `[longitude, latitude]` order. The copy button at the end of the field copies its text as shown, ready to paste into openstreetmap.org, Google Maps, or the field's own search box.
+
+### When the Whole Field Is Disabled
+
+Strapi disables the field when you may not edit it: your role cannot update it, you are on the **Published** tab, or the field is shared between locales and locked in the current one. The search box is then disabled and the pin cannot be moved. You can still pan and zoom the map (double-click zooms in), switch basemap and POI layers, and copy the coordinates.
 
 ## Localization (i18n)
 
@@ -221,10 +223,12 @@ Enable localization only if you need **different physical locations** per langua
 
 ### How to Enable Localization
 
-1. In the Content-Type Builder, select your content type
-2. Click on the map field to edit it
-3. Go to the **Advanced Settings** tab
-4. Check **"Enable localization for this field"**
+Localization is a Strapi feature, and the checkbox on the field only appears once the content type itself is localized:
+
+1. In the Content-Type Builder, select your content type and click **Edit**
+2. In the **Advanced Settings** tab, check **"Internationalization"**
+3. Click on the map field to edit it
+4. In its **Advanced Settings** tab, under **Extended settings**, check **"Enable localization for this field"**
 5. Save the content type
 
 Now each language version of your content can have a different location.
