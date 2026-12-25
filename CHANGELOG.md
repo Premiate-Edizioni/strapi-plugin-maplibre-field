@@ -13,21 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **An empty field looks empty** - Without a location, the coordinates field showed the centre of the map as if it had been saved. It is now empty, like Name and Address. The pin stays on the map, ready to be dragged to the first point.
+- **An empty field looks empty** - Without a location, the coordinates field showed the centre of the map as if it had been saved. It is now empty, and the pin stays on the map, ready to be dragged to the first point.
 
 ### Fixed
 
-- **Every map field was labelled "Map"** - The field looked for its label where Strapi 5 no longer puts it and fell back to "Map", so two map fields in a content type looked the same. It now shows the field's own name, or the label set in "Configure the view". **You will see the label change after updating.**
-- **Description, required mark and validation errors were not shown** - The field now shows the description set in "Configure the view", the asterisk of a required field, the validation error, and the localization icon, like Strapi's own fields. A link that points at the field focuses its search box.
-- **The map could be edited when the field was read-only** - Strapi tells a field when it is disabled (no permission to update it, the Published tab, a field shared between locales), but the map ignored it: the pin could be dragged and a new place picked. Search, POI clicks, double-click and dragging are now off in a disabled field, and a pick still being looked up when the field becomes disabled is dropped. Panning, zooming, switching basemap or POI layers and copying the coordinates still work.
-- **The map did not follow the form** - The field copied its value when it opened and then went its own way: after discarding changes it could still show the discarded point. The pin, name, address and coordinates are now always read from the form value, and a pick still being looked up no longer overwrites a value that changed in the meantime. Nor does it announce a location that was not saved when you move to the Published tab before it is found.
-- **A location without `properties` crashed the field** - A value written through the API with only a `geometry` is now shown as a point without name or address. Coordinates that are not numbers, or a latitude beyond ±90, count as no location.
+- **Every map field was labelled "Map"** - It now shows the field's own name, or the label set in "Configure the view". **You will see the label change after updating.**
+- **Description, required mark and validation errors were not shown** - They now appear as in Strapi's own fields, with the localization icon.
+- **The map could be edited when the field was read-only** - Without permission to update the field, in the Published tab, or in a field shared between locales, the pin could still be moved and a new place picked. You can now only look around the map and copy the coordinates.
+- **Discarded changes stayed on the map** - After discarding changes the field could still show the discarded point. It now always shows the value in the form.
+- **A location without `properties` crashed the field** - A value written through the API with only a `geometry` is now shown as a point without name or address. Invalid coordinates count as no location.
 
 ### Removed
 
-- **The plugin's own "Enable localization for this field" checkbox** - It never had an effect: it was saved under `options`, where Strapi does not look. On a localized content type Strapi adds a checkbox of its own, under "Extended settings", and that one works, so the field showed two with the same name. **If you had ticked the plugin's checkbox, the field was never localized:** tick Strapi's one if you want a different location per locale. See [USAGE.md](docs/USAGE.md#localization-i18n). Existing content types behave as before.
-- **Edit-view layout hook** - It was meant to give the field the full width, but expected data in another shape than Strapi's and never ran. JSON fields already take the full width, so nothing changes on screen.
-- **`react-router-dom` peer dependency** - The plugin does not import it. Strapi's admin requires it on its own, so there is nothing to change in your app.
+- **The duplicate "Enable localization for this field" checkbox** - On a localized content type the field showed two: the plugin's, which never had any effect, and Strapi's, which works and stays. **If you had ticked only the plugin's, the field is not localized:** tick Strapi's, under "Extended settings", if you want a different location per locale. See [USAGE.md](docs/USAGE.md#localization-i18n).
 
 ## [1.10.3] - 2026-12-16
 
