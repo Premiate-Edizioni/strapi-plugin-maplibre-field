@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-25
+
 ### Added
 
 - **Clear the location** - A bin icon beside the copy button empties the field. Until now a location could be moved but not removed. See [USAGE.md](docs/USAGE.md#clearing-a-location).
