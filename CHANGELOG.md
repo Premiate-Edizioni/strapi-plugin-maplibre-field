@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **The plugin's own "Enable localization for this field" checkbox** - It never had an effect: it was saved under `options`, where Strapi does not look. On a localized content type Strapi adds a checkbox of its own, under "Extended settings", and that one works, so the field showed two with the same name. **If you had ticked the plugin's checkbox, the field was never localized:** tick Strapi's one if you want a different location per locale. See [USAGE.md](docs/USAGE.md#localization-i18n). Existing content types behave as before.
+- **Edit-view layout hook** - It was meant to give the field the full width, but expected data in another shape than Strapi's and never ran. JSON fields already take the full width, so nothing changes on screen.
+- **`react-router-dom` peer dependency** - The plugin does not import it. Strapi's admin requires it on its own, so there is nothing to change in your app.
 
 ## [1.10.3] - 2026-12-16
 

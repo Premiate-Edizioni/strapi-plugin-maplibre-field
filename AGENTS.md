@@ -43,7 +43,7 @@ A lockfile diff with `libc` annotations appearing or disappearing is npm noise, 
 
 **Admin side (`admin/src/`):**
 
-- [index.tsx](admin/src/index.tsx) — plugin registration, custom field (`map`), edit-view hook registration, translations
+- [index.tsx](admin/src/index.tsx) — plugin registration, custom field (`map`), translations
 - [components/MapInput/index.tsx](admin/src/components/MapInput/index.tsx) — main field component: map interaction, POI fetching/snapping/search handling, marker, controls, worker configuration
 - [components/MapInput/useMaplibreMap.ts](admin/src/components/MapInput/useMaplibreMap.ts) — creates/removes the map, swaps styles, reports `isStyleLoaded`
 - [components/MapInput/useMapControl.ts](admin/src/components/MapInput/useMapControl.ts) — adds/removes one MapLibre `IControl`
@@ -56,7 +56,7 @@ A lockfile diff with `libc` annotations appearing or disappearing is npm noise, 
 - [hooks/usePluginConfig.ts](admin/src/hooks/usePluginConfig.ts) — fetches plugin config; fallback includes OpenFreeMap `mapStyles` and `[0, 0]` `defaultCenter`
 - [utils/maplibreWorker.ts](admin/src/utils/maplibreWorker.ts) — calls `setWorkerUrl()` before the first map; uses `globalThis.strapi?.backendURL` with a root-relative fallback
 - [utils/prefixPluginTranslations.ts](admin/src/utils/prefixPluginTranslations.ts) — leaves keys starting with `global.` unprefixed (Strapi's Settings > Plugins page reads `global.plugins.maplibre-field.description` in its own namespace)
-- [components/PluginIcon.tsx](admin/src/components/PluginIcon.tsx), [components/Initializer.tsx](admin/src/components/Initializer.tsx), [mutations/mutateEditViewHook.ts](admin/src/mutations/mutateEditViewHook.ts), [utils/pluginId.ts](admin/src/utils/pluginId.ts), [utils/getTrad.ts](admin/src/utils/getTrad.ts), [translations/*.json](admin/src/translations/) — icon, initializer, edit-view layout hook, IDs/translation keys, i18n (en, de, es, fr, it)
+- [components/PluginIcon.tsx](admin/src/components/PluginIcon.tsx), [components/Initializer.tsx](admin/src/components/Initializer.tsx), [utils/pluginId.ts](admin/src/utils/pluginId.ts), [utils/getTrad.ts](admin/src/utils/getTrad.ts), [translations/*.json](admin/src/translations/) — icon, initializer, IDs/translation keys, i18n (en, de, es, fr, it)
 
 **Server side (`server/src/`):**
 

@@ -5,7 +5,6 @@ const register = () => {
   const app = {
     customFields: { register: vi.fn() },
     registerPlugin: vi.fn(),
-    registerHook: vi.fn(),
   };
   plugin.register(app as any);
   return app;
@@ -25,5 +24,11 @@ describe('admin entry point', () => {
   test('adds no localization option of its own', () => {
     const { customFields } = register();
     expect(customFields.register.mock.calls[0][0]).not.toHaveProperty('options');
+  });
+
+  // Strapi calls `bootstrap` only when there is one. The field needs no edit-view hook: json fields
+  // already take the full width.
+  test('hooks into nothing after registration', () => {
+    expect(plugin).not.toHaveProperty('bootstrap');
   });
 });
