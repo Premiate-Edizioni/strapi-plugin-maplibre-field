@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The map did not follow the form** - The field copied its value when it opened and then went its own way: after discarding changes it could still show the discarded point. The pin, name, address and coordinates are now always read from the form value, and a pick still being looked up no longer overwrites a value that changed in the meantime.
 - **A location without `properties` crashed the field** - A value written through the API with only a `geometry` is now shown as a point without name or address. Coordinates that are not numbers, or a latitude beyond ±90, count as no location.
 
+### Removed
+
+- **The plugin's own "Enable localization for this field" checkbox** - It never had an effect: it was saved under `options`, where Strapi does not look. On a localized content type Strapi adds a checkbox of its own, under "Extended settings", and that one works, so the field showed two with the same name. **If you had ticked the plugin's checkbox, the field was never localized:** tick Strapi's one if you want a different location per locale. See [USAGE.md](docs/USAGE.md#localization-i18n). Existing content types behave as before.
+
 ## [1.10.3] - 2026-12-16
 
 ### Fixed

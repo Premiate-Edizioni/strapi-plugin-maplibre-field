@@ -225,10 +225,12 @@ Enable localization only if you need **different physical locations** per langua
 
 ### How to Enable Localization
 
-1. In the Content-Type Builder, select your content type
-2. Click on the map field to edit it
-3. Go to the **Advanced Settings** tab
-4. Check **"Enable localization for this field"**
+Localization is a Strapi feature, and the checkbox on the field only appears once the content type itself is localized:
+
+1. In the Content-Type Builder, select your content type and click **Edit**
+2. In the **Advanced Settings** tab, check **"Internationalization"**
+3. Click on the map field to edit it
+4. In its **Advanced Settings** tab, under **Extended settings**, check **"Enable localization for this field"**
 5. Save the content type
 
 Now each language version of your content can have a different location.

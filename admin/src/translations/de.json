@@ -21,7 +21,5 @@
   "notification.snapped": "{name} ausgewählt ({distance} m entfernt)",
   "notification.snapped-from-layer": "{name} aus {layer} ausgewählt ({distance} m entfernt)",
   "notification.coordinates-copied": "Koordinaten kopiert",
-  "notification.copy-failed": "Koordinaten konnten nicht kopiert werden",
-  "i18n.localized.label": "Lokalisierung für dieses Feld aktivieren",
-  "i18n.localized.description": "Das Feld kann in jeder Sprache unterschiedliche Werte haben"
+  "notification.copy-failed": "Koordinaten konnten nicht kopiert werden"
 }

@@ -37,28 +37,6 @@ export default {
         Input: async () =>
           import(/* webpackChunkName: "input-component" */ './components/MapInput'),
       },
-      options: {
-        advanced: [
-          {
-            sectionTitle: null,
-            items: [
-              {
-                name: 'options.pluginOptions.i18n.localized',
-                type: 'checkbox',
-                intlLabel: {
-                  id: getTrad('i18n.localized.label'),
-                  defaultMessage: 'Enable localization for this field',
-                },
-                intlDescription: {
-                  id: getTrad('i18n.localized.description'),
-                  defaultMessage: 'The field can have different values in each language',
-                },
-                defaultValue: false,
-              },
-            ],
-          },
-        ],
-      },
     });
 
     app.registerPlugin({
