@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The map could be edited when the field was read-only** - Strapi tells a field when it is disabled (no permission to update it, the Published tab, a field shared between locales), but the map ignored it: the pin could be dragged and a new place picked. Search, POI clicks, double-click and dragging are now off in a disabled field, and a pick still being looked up when the field becomes disabled is dropped. Panning, zooming, switching basemap or POI layers and copying the coordinates still work.
+
 ## [1.10.3] - 2026-12-16
 
 ### Fixed

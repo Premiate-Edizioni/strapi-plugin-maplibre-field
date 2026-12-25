@@ -207,6 +207,10 @@ These fields are for reference only and cannot be edited directly. To change val
 
 Latitude comes first, as on openstreetmap.org and Google Maps; the saved value keeps GeoJSON's `[longitude, latitude]` order. The copy button at the end of the field copies its text as shown, ready to paste into openstreetmap.org, Google Maps, or the field's own search box.
 
+### When the Whole Field Is Disabled
+
+Strapi disables the field when you may not edit it: your role cannot update it, you are on the **Published** tab, or the field is shared between locales and locked in the current one. The search box is then disabled and the pin cannot be moved. You can still pan and zoom the map (double-click zooms in), switch basemap and POI layers, and copy the coordinates.
+
 ## Localization (i18n)
 
 By default, **localization is disabled** for map fields because geographic coordinates are universal and don't vary by language.

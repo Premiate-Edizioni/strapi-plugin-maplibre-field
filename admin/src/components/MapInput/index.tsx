@@ -71,6 +71,8 @@ interface MapFieldProps {
   name: string;
   onChange: (event: { target: { name: string; value: string; type: string } }) => void;
   value: string | null;
+  /** No permission to update, the Published tab, or a field shared between locales */
+  disabled?: boolean;
 }
 
 /**
@@ -134,7 +136,13 @@ const selectionMessageId = (
   return hasLayer ? 'notification.selected-from-layer' : 'notification.selected';
 };
 
-const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value }) => {
+const MapField: React.FC<MapFieldProps> = ({
+  intlLabel,
+  name,
+  onChange,
+  value,
+  disabled = false,
+}) => {
   const { formatMessage, locale } = useIntl();
   const { toggleNotification } = useNotification();
   const config = usePluginConfig();
@@ -208,6 +216,12 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
   const poiRequestIdRef = useRef(0);
   // Bumped by every pick of a location, so a lookup that returns after a newer pick is discarded
   const selectionIdRef = useRef(0);
+  // Read by lookups that outlive the render that started them, so it is always the latest value
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  /** Whether a pick may still be saved once its lookup has returned. */
+  const isCurrentPick = (selectionId: number): boolean =>
+    selectionId === selectionIdRef.current && !disabledRef.current;
   const updatePOITimerRef = useRef<NodeJS.Timeout | null>(null);
   const poiLayersRef = useRef<LayerConfig[]>([]);
 
@@ -433,6 +447,11 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
   // Handle main marker drag - reposition the point directly on the map.
   // Snaps to a nearby POI just like double-clicking the map does.
   const handleMainMarkerDragEnd = async (lngLat: maplibregl.LngLat) => {
+    if (disabled) {
+      // The field was disabled during the drag: put the pin back on the saved point
+      markerRef.current?.setLngLat([longitude, latitude]);
+      return;
+    }
     await setLocationWithPOISnap([lngLat.lng, lngLat.lat], 'marker_drag');
   };
 
@@ -467,8 +486,8 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
     const address = poi.address || '';
     const selectionId = ++selectionIdRef.current;
     const addressDetails = poi.addressDetails ?? (await lookupAddressDetails(poi.coordinates));
-    // The user picked something else while this was loading: the newer pick owns the field
-    if (selectionId !== selectionIdRef.current) return;
+    // Something else was picked, or the field was disabled, while this was loading
+    if (!isCurrentPick(selectionId)) return;
 
     // Update field values with POI data as GeoJSON Feature
     updateValues(
@@ -501,7 +520,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
 
   // Handle map click - check for POI marker clicks (GeoJSON and PMTiles layers)
   const handleMapClick = (evt: maplibregl.MapMouseEvent) => {
-    if (!map) return;
+    if (!map || disabled) return;
 
     // Collect all queryable layers (GeoJSON + PMTiles)
     const drawnPmtilesLayerIds = pmtilesLayerIds.filter((id) => map.getLayer(id));
@@ -558,6 +577,8 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
 
   // Double-click handler - searches for nearby POI or saves coordinates only
   const handleMapDoubleClick = async (evt: maplibregl.MapMouseEvent) => {
+    // Left to MapLibre when disabled: its default is to zoom in
+    if (disabled) return;
     evt.preventDefault();
     await setLocationWithPOISnap([evt.lngLat.lng, evt.lngLat.lat], 'map_click');
   };
@@ -660,8 +681,8 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
         }
       }
 
-      // The user picked something else while this was loading: the newer pick owns the field
-      if (selectionId !== selectionIdRef.current) return;
+      // Something else was picked, or the field was disabled, while this was loading
+      if (!isCurrentPick(selectionId)) return;
 
       // Find the nearest POI
       const nearestPOI = findNearestPOI(clickCoords, allNearbyPOIs);
@@ -693,7 +714,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
       }
     } catch (error) {
       console.error('Failed to search nearby POIs:', error);
-      if (selectionId !== selectionIdRef.current) return;
+      if (!isCurrentPick(selectionId)) return;
 
       // Fallback: save coordinates only as minimal GeoJSON Feature
       updateValues(
@@ -733,6 +754,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
 
   // Handle search result selection from SearchBox
   const handleSearchResult = async (feature: LocationFeature) => {
+    if (disabled) return;
     // Update map position
     if (feature.geometry?.coordinates) {
       // The flyTo below is the camera move for this change; tell the recentring effect to stand
@@ -756,7 +778,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
       (feature.properties.source === 'nominatim'
         ? undefined
         : await lookupAddressDetails(feature.geometry.coordinates));
-    if (selectionId !== selectionIdRef.current) return;
+    if (!isCurrentPick(selectionId)) return;
 
     // Update form values - this will call onChange ONCE
     updateValues(
@@ -780,6 +802,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
 
   // Coordinates from the search box are placed like a double-click, after the same flight as a result
   const handleSearchCoordinates = async (coordinates: [number, number]) => {
+    if (disabled) return;
     cameraMovedBySearchRef.current = true;
     map?.flyTo({ center: coordinates, zoom: 15, essential: true });
     await setLocationWithPOISnap(coordinates, 'coordinates');
@@ -838,9 +861,9 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
     updatePOIMarkersRef.current();
   }, [map, config.poiDisplayEnabled, poiLayerToggles]);
 
-  // Add cursor pointer on POI hover (GeoJSON and PMTiles layers)
+  // Add cursor pointer on POI hover (GeoJSON and PMTiles layers), when a click would pick the POI
   useEffect(() => {
-    if (!map || !config.poiDisplayEnabled) return;
+    if (!map || !config.poiDisplayEnabled || disabled) return;
 
     const handleMouseEnter = () => {
       map.getCanvas().style.cursor = 'pointer';
@@ -865,7 +888,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
         map.off('mouseleave', layerId, handleMouseLeave);
       }
     };
-  }, [map, config.poiDisplayEnabled, pmtilesLayerIds]);
+  }, [map, config.poiDisplayEnabled, pmtilesLayerIds, disabled]);
 
   // Map and marker listeners are attached once, and call whatever the latest render defined, so they
   // never act on the state of the render that happened to attach them.
@@ -895,7 +918,10 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
   // The location pin. Created once per map; the effect below moves it.
   useEffect(() => {
     if (!map) return;
-    const marker = new maplibregl.Marker({ color: '#4945ff' /* primary600 */, draggable: true })
+    const marker = new maplibregl.Marker({
+      color: '#4945ff' /* primary600 */,
+      draggable: !disabled,
+    })
       .setLngLat([longitude, latitude])
       .addTo(map);
     marker.on('dragend', () => mapHandlersRef.current.markerDragEnd(marker.getLngLat()));
@@ -904,14 +930,25 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
       marker.remove();
       markerRef.current = null;
     };
-    // The position is only the starting point; the effect below follows it from then on, and
-    // recreating the marker on every move would drop a drag in progress.
+    // Position and draggability are only the starting point; the effects below follow them from
+    // then on, and recreating the marker on every move would drop a drag in progress.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
 
   useEffect(() => {
     markerRef.current?.setLngLat([longitude, latitude]);
   }, [longitude, latitude]);
+
+  useEffect(() => {
+    markerRef.current?.setDraggable(!disabled);
+    if (!disabled) return;
+    // Drop a pick still being looked up, for good: it must not come back if the field is enabled
+    // again. Its pin may already sit where it was dropped.
+    selectionIdRef.current++;
+    markerRef.current?.setLngLat([longitude, latitude]);
+    // Only on the switch itself; the effect above follows the coordinates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabled]);
 
   // "lat, lon" is what Google Maps, openstreetmap.org's search and our own search box accept pasted.
   const coordinatesText = `${latitude}, ${longitude}`;
@@ -985,6 +1022,7 @@ const MapField: React.FC<MapFieldProps> = ({ intlLabel, name, onChange, value })
         poiSearchEnabled={config.poiSearchEnabled}
         poiSources={searchablePoiSources}
         queryMapFeatures={queryMapFeatures}
+        disabled={disabled}
       />
 
       {/* hasRadius, not borderRadius: '4px' — the literal was the theme's borderRadius token

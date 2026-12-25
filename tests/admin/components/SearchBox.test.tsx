@@ -260,4 +260,9 @@ describe('SearchBox', () => {
     await waitFor(() => expect(defaultProps.onSelectResult).toHaveBeenCalledTimes(1));
     expect(defaultProps.onSelectResult).toHaveBeenCalledWith(poiResult.feature);
   });
+
+  test('is disabled when the field is read-only', () => {
+    render(<Wrapper {...defaultProps} disabled />);
+    expect(screen.getByRole('combobox')).toBeDisabled();
+  });
 });

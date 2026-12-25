@@ -10,6 +10,7 @@ import {
 import { IntlProvider } from 'react-intl';
 import { DesignSystemProvider } from '@strapi/design-system';
 import * as maplibregl from 'maplibre-gl';
+import { POI_CIRCLE_LAYER_ID } from '../../../admin/src/components/MapInput/poi-layers';
 
 // vi.mock factories run before the module body, so anything they close over has to be hoisted too.
 const {
@@ -178,6 +179,10 @@ vi.mock('maplibre-gl', () => {
     };
     this.getLngLat = () => record.lngLat;
     this.addTo = () => this;
+    this.setDraggable = (draggable: boolean) => {
+      record.options.draggable = draggable;
+      return this;
+    };
     this.on = (event: string, handler: () => void) => {
       record.handlers[event] = handler;
       return this;
@@ -833,6 +838,184 @@ describe('MapInput Component', () => {
       Object.assign(mockPluginConfig, original);
       mockMapInstance.getLayer.mockImplementation(() => null);
     }
+  });
+
+  describe('disabled: no update permission, Published tab, or a field shared between locales', () => {
+    const original = {
+      poiDisplayEnabled: mockPluginConfig.poiDisplayEnabled,
+      poiSources: mockPluginConfig.poiSources,
+    };
+    const saved = JSON.stringify({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.195, 45.464] },
+      properties: { name: 'Duomo' },
+    });
+    const searchResult = {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.25, 45.5] },
+      properties: { name: 'Parco Lambro', source: 'parks' },
+    };
+    const mapHandler = (event: string) =>
+      mockMapInstance.on.mock.calls.find(([name]) => name === event)![1] as (evt: unknown) => void;
+    const searchBoxProps = () => mockSearchBoxProps.mock.lastCall![0];
+    const lastMarker = () => mockMarkers[mockMarkers.length - 1];
+    /** Lets every already resolved promise run its continuations. */
+    const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+
+    beforeEach(() => {
+      mockMapInstance.on.mockClear();
+      mockMapInstance.flyTo.mockClear();
+      mockSearchBoxProps.mockClear();
+      vi.mocked(queryNominatim).mockClear();
+    });
+
+    afterEach(() => {
+      Object.assign(mockPluginConfig, original);
+      mockMapInstance.getLayer.mockImplementation(() => null);
+      mockMapInstance.queryRenderedFeatures.mockImplementation(() => []);
+      mockMapInstance.getZoom.mockReturnValue(5);
+    });
+
+    const expectNothingPicked = async () => {
+      await settle();
+      expect(queryNominatim).not.toHaveBeenCalled();
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+      expect(mockMapInstance.flyTo).not.toHaveBeenCalled();
+    };
+
+    test('the pin cannot be dragged, and follows the prop without being recreated', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      const created = mockMarkers.length;
+      expect(lastMarker().options.draggable).toBe(false);
+
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled={false} />);
+      expect(lastMarker().options.draggable).toBe(true);
+
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(lastMarker().options.draggable).toBe(false);
+      expect(mockMarkers).toHaveLength(created);
+    });
+
+    test('a drop that still arrives is ignored, and the pin goes back', async () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      dragMarkerTo(9.3, 45.6);
+      await expectNothingPicked();
+      expect(lastMarker().lngLat).toEqual({ lng: 9.195, lat: 45.464 });
+    });
+
+    test('a double-click places nothing and is left to MapLibre, which zooms', async () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      const preventDefault = vi.fn();
+      act(() => void mapHandler('dblclick')({ lngLat: { lng: 9.3, lat: 45.6 }, preventDefault }));
+      await expectNothingPicked();
+      expect(preventDefault).not.toHaveBeenCalled();
+    });
+
+    test('clicking a PMTiles POI selects nothing', async () => {
+      mockPluginConfig.poiDisplayEnabled = true;
+      mockPluginConfig.poiSources = [
+        {
+          id: 'parks',
+          name: 'Parks',
+          apiUrl: 'https://tiles.test/parks.pmtiles',
+          type: 'pmtiles',
+          sourceLayer: 'parks',
+        } as any,
+      ];
+      mockMapInstance.getLayer.mockImplementation(((id: string) =>
+        id === 'pmtiles-circle-parks' ? {} : null) as any);
+      mockMapInstance.queryRenderedFeatures.mockReturnValue([
+        {
+          id: 7,
+          layer: { id: 'pmtiles-circle-parks' },
+          geometry: { coordinates: [9.18, 45.47] },
+          properties: { name: 'Parco Sempione' },
+        },
+      ] as any);
+
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      act(() => void mapHandler('click')({ point: { x: 0, y: 0 } }));
+      await expectNothingPicked();
+    });
+
+    test('clicking a GeoJSON POI selects nothing', async () => {
+      mockPluginConfig.poiDisplayEnabled = true;
+      mockPluginConfig.poiSources = [
+        { id: 'spots', name: 'Skatespots', apiUrl: 'https://poi.test/spots.geojson' },
+      ];
+      mockMapInstance.getZoom.mockReturnValue(12);
+      mockMapInstance.addSource.mockClear();
+      vi.mocked(queryPOIsForViewport).mockResolvedValueOnce([
+        {
+          id: 'spot',
+          name: 'Spot',
+          type: 'poi',
+          coordinates: [9, 45],
+          source: 'custom',
+          layerId: 'spots',
+        },
+      ] as any);
+
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      act(() => void mapHandler('style.load')(undefined));
+      // Drawn as usual: a read-only field still shows its POIs
+      await waitFor(() =>
+        expect(mockMapInstance.addSource).toHaveBeenCalledWith('poi-markers', expect.anything())
+      );
+      mockMapInstance.getLayer.mockImplementation(((id: string) =>
+        id === POI_CIRCLE_LAYER_ID ? {} : null) as any);
+      mockMapInstance.queryRenderedFeatures.mockReturnValue([
+        { id: 'spot', layer: { id: POI_CIRCLE_LAYER_ID }, properties: { name: 'Spot' } },
+      ] as any);
+
+      act(() => void mapHandler('click')({ point: { x: 0, y: 0 } }));
+      await expectNothingPicked();
+      // Nothing to click, so no pointer cursor inviting to
+      expect(mockMapInstance.on.mock.calls.map(([event]) => event)).not.toContain('mouseenter');
+    });
+
+    test('the search box is disabled, and its answers are ignored', async () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(searchBoxProps().disabled).toBe(true);
+      act(() => {
+        searchBoxProps().onSelectResult(searchResult);
+        searchBoxProps().onSelectCoordinates([9.3, 45.6]);
+      });
+      await expectNothingPicked();
+    });
+
+    test('the coordinates can still be copied', () => {
+      render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(screen.getByRole('button', { name: 'Copy coordinates' })).toBeEnabled();
+    });
+
+    test.each([
+      ['a drop', () => dragMarkerTo(9.3, 45.6)],
+      ['a search result', () => act(() => void searchBoxProps().onSelectResult(searchResult))],
+      [
+        'pasted coordinates',
+        () => act(() => void searchBoxProps().onSelectCoordinates([9.3, 45.6])),
+      ],
+    ])('%s still being looked up when the field is disabled is dropped', async (_, pick) => {
+      let answer!: (value: { pois: [] }) => void;
+      vi.mocked(queryNominatim).mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)) as any
+      );
+      const { rerender } = render(<MockMapInput {...defaultProps} value={saved} />);
+      pick();
+      expect(queryNominatim).toHaveBeenCalledTimes(1);
+
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      // Editable again before the answer: the pick stays dropped
+      rerender(<MockMapInput {...defaultProps} value={saved} />);
+      await act(async () => answer({ pois: [] }));
+      await settle();
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+      expect(lastMarker().lngLat).toEqual({ lng: 9.195, lat: 45.464 });
+    });
   });
 
   describe('search sees the live layer-control toggle, not just the config default', () => {

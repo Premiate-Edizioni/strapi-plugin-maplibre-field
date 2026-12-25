@@ -50,6 +50,7 @@ export interface SearchBoxProps {
     properties: Record<string, unknown> | null;
     id?: string | number;
   }[];
+  disabled?: boolean;
 }
 
 const SearchBox: React.FC<SearchBoxProps> = ({
@@ -59,6 +60,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
   poiSearchEnabled,
   poiSources,
   queryMapFeatures,
+  disabled = false,
 }) => {
   const { formatMessage, locale } = useIntl();
   const [query, setQuery] = useState('');
@@ -237,6 +239,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
     >
       <Combobox
         name="location-search"
+        disabled={disabled}
         autocomplete="none"
         // On blur a combobox reverts the text to the selected option's label, and having none it
         // empties the box — wiping the search the moment focus moves to another field in the edit
