@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { IntlProvider } from 'react-intl';
-import { DesignSystemProvider } from '@strapi/design-system';
+import { DesignSystemProvider, Field } from '@strapi/design-system';
 import SearchBox from '../../../admin/src/components/MapInput/SearchBox';
 import { performSearch } from '../../../admin/src/services/geocoder-service';
 
@@ -57,10 +57,10 @@ const nominatimResult = {
   },
 };
 
-const Wrapper = (props: any) => (
+const Wrapper = ({ inputRef, ...props }: any) => (
   <DesignSystemProvider locale="en">
     <IntlProvider locale="en" messages={{}}>
-      <SearchBox {...props} />
+      <SearchBox ref={inputRef} {...props} />
     </IntlProvider>
   </DesignSystemProvider>
 );
@@ -264,5 +264,29 @@ describe('SearchBox', () => {
   test('is disabled when the field is read-only', () => {
     render(<Wrapper {...defaultProps} disabled />);
     expect(screen.getByRole('combobox')).toBeDisabled();
+  });
+
+  test('gives its input to the ref, which is what Strapi focuses', () => {
+    const inputRef = React.createRef<HTMLInputElement>();
+    render(<Wrapper {...defaultProps} inputRef={inputRef} />);
+    expect(inputRef.current).toBe(screen.getByRole('combobox'));
+  });
+
+  test('takes its label and error from the field it is in', () => {
+    render(
+      <DesignSystemProvider locale="en">
+        <IntlProvider locale="en" messages={{}}>
+          <Field.Root name="venue" error="This value is required.">
+            <Field.Label>Venue</Field.Label>
+            <SearchBox {...(defaultProps as any)} />
+            <Field.Error />
+          </Field.Root>
+        </IntlProvider>
+      </DesignSystemProvider>
+    );
+    const input = screen.getByLabelText('Venue');
+    expect(input).toBe(screen.getByRole('combobox'));
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription('This value is required.');
   });
 });

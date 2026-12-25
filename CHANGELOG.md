@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Every map field was labelled "Map"** - The field looked for its label where Strapi 5 no longer puts it and fell back to "Map", so two map fields in a content type looked the same. It now shows the field's own name, or the label set in "Configure the view". **You will see the label change after updating.**
+- **Description, required mark and validation errors were not shown** - The field now shows the description set in "Configure the view", the asterisk of a required field, the validation error, and the localization icon, like Strapi's own fields. A link that points at the field focuses its search box.
 - **The map could be edited when the field was read-only** - Strapi tells a field when it is disabled (no permission to update it, the Published tab, a field shared between locales), but the map ignored it: the pin could be dragged and a new place picked. Search, POI clicks, double-click and dragging are now off in a disabled field, and a pick still being looked up when the field becomes disabled is dropped. Panning, zooming, switching basemap or POI layers and copying the coordinates still work.
 
 ## [1.10.3] - 2026-12-16

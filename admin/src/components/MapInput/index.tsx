@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useIntl } from 'react-intl';
-import { useNotification } from '@strapi/strapi/admin';
+import { useFocusInputField, useNotification } from '@strapi/strapi/admin';
 import SearchBox from './SearchBox';
 import BasemapControlComponent from './basemap-control';
 import LayerControl, { LayerConfig } from './layer-control';
-import { Box, Grid, Field, IconButton } from '@strapi/design-system';
+import { Box, Grid, Field, IconButton, useComposedRefs } from '@strapi/design-system';
 import { Duplicate } from '@strapi/icons';
 import getTranslation from '../../utils/getTrad';
 import { Protocol } from 'pmtiles';
@@ -63,12 +63,18 @@ if (typeof document !== 'undefined' && !document.getElementById(OVERRIDES_STYLE_
   document.head.appendChild(style);
 }
 
+/** What the edit view passes to a custom field, the same as to Strapi's own inputs. */
 interface MapFieldProps {
-  intlLabel: {
-    id: string;
-    defaultMessage: string;
-  };
   name: string;
+  /** The field's name, or the label set in "Configure the view" */
+  label?: string;
+  /** The description set in "Configure the view" */
+  hint?: React.ReactNode;
+  /** The localization icon, on a localized content type */
+  labelAction?: React.ReactNode;
+  required?: boolean;
+  /** Validation error, already translated */
+  error?: string;
   onChange: (event: { target: { name: string; value: string; type: string } }) => void;
   value: string | null;
   /** No permission to update, the Published tab, or a field shared between locales */
@@ -136,19 +142,16 @@ const selectionMessageId = (
   return hasLayer ? 'notification.selected-from-layer' : 'notification.selected';
 };
 
-const MapField: React.FC<MapFieldProps> = ({
-  intlLabel,
-  name,
-  onChange,
-  value,
-  disabled = false,
-}) => {
+const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapField(
+  { name, label, hint, labelAction, required, error, onChange, value, disabled = false },
+  forwardedRef
+) {
   const { formatMessage, locale } = useIntl();
   const { toggleNotification } = useNotification();
   const config = usePluginConfig();
 
-  // Ensure intlLabel has the correct format for formatMessage
-  const label = intlLabel || { id: 'maplibre-field.label', defaultMessage: 'Map' };
+  // Strapi links to a field with `?field=<name>`; the search box is the input to focus
+  const searchInputRef = useComposedRefs(forwardedRef, useFocusInputField<HTMLInputElement>(name));
 
   // Safely parse JSON value with error handling
   let result: LocationFeature | null = null;
@@ -1011,11 +1014,12 @@ const MapField: React.FC<MapFieldProps> = ({
     // `textColor="neutral800"`, `fontWeight="bold"` by hand — that trio is exactly what Field.Label
     // renders internally, and copying it means the label silently stops matching every other field
     // in the edit view the day the design system changes it.
-    <Field.Root name={name} gap={4}>
-      <Field.Label>{formatMessage(label)}</Field.Label>
+    <Field.Root name={name} hint={hint} error={error} required={required} gap={4}>
+      <Field.Label action={labelAction}>{label || name}</Field.Label>
 
       {/* Search Box - NEW */}
       <SearchBox
+        ref={searchInputRef}
         onSelectResult={handleSearchResult}
         onSelectCoordinates={handleSearchCoordinates}
         nominatimUrl={config.nominatimUrl || 'https://nominatim.openstreetmap.org'}
@@ -1116,8 +1120,11 @@ const MapField: React.FC<MapFieldProps> = ({
           </Field.Root>
         </Grid.Item>
       </Grid.Root>
+
+      <Field.Hint />
+      <Field.Error />
     </Field.Root>
   );
-};
+});
 
 export default MapField;

@@ -19,7 +19,10 @@ const {
   mockMarkers,
   mockSearchBoxProps,
   mockToggleNotification,
+  mockFocusRef,
 } = vi.hoisted(() => ({
+  // The callback ref returned by Strapi's useFocusInputField, called with (field name, element)
+  mockFocusRef: vi.fn(),
   mockSearchBoxProps: vi.fn(),
   mockToggleNotification: vi.fn(),
   // Every Marker the component creates, newest last
@@ -97,6 +100,8 @@ vi.mock('@strapi/strapi/admin', () => ({
   useNotification: () => ({
     toggleNotification: mockToggleNotification,
   }),
+  // The real one reads the URL and needs a router
+  useFocusInputField: (name: string) => (element: unknown) => mockFocusRef(name, element),
 }));
 
 // Mock usePluginConfig hook with stable reference
@@ -105,13 +110,16 @@ vi.mock('../../../admin/src/hooks/usePluginConfig', () => ({
 }));
 
 // Mock SearchBox component, capturing the props it receives (e.g. poiSources)
-vi.mock('../../../admin/src/components/MapInput/SearchBox', () => ({
-  __esModule: true,
-  default: (props: any) => {
-    mockSearchBoxProps(props);
-    return <div>SearchBox</div>;
-  },
-}));
+vi.mock('../../../admin/src/components/MapInput/SearchBox', async () => {
+  const { forwardRef } = await import('react');
+  return {
+    __esModule: true,
+    default: forwardRef<HTMLDivElement, any>((props, ref) => {
+      mockSearchBoxProps(props);
+      return <div ref={ref}>SearchBox</div>;
+    }),
+  };
+});
 
 // Mock other MapInput components
 vi.mock('../../../admin/src/components/MapInput/basemap-control', () => ({
@@ -217,10 +225,10 @@ const dragMarkerTo = (lng: number, lat: number) => {
   });
 };
 
-const MockMapInput = (props: any) => (
+const MockMapInput = ({ inputRef, ...props }: any) => (
   <DesignSystemProvider locale="en">
     <IntlProvider locale="en" messages={{}}>
-      <MapInput {...props} />
+      <MapInput ref={inputRef} {...props} />
     </IntlProvider>
   </DesignSystemProvider>
 );
@@ -228,7 +236,7 @@ const MockMapInput = (props: any) => (
 describe('MapInput Component', () => {
   const mockOnChange = vi.fn();
   const defaultProps = {
-    intlLabel: { id: 'test.label', defaultMessage: 'Map' },
+    label: 'Map',
     name: 'testMap',
     onChange: mockOnChange,
     value: null,
@@ -248,6 +256,50 @@ describe('MapInput Component', () => {
     render(<MockMapInput {...defaultProps} />);
     // Field.Label renders a <label>; a Typography copying its variant/colour/weight renders a <span>.
     expect(screen.getByText('Map').tagName).toBe('LABEL');
+  });
+
+  describe('what Strapi says about the field', () => {
+    test('is labelled with its own name, so two map fields can be told apart', () => {
+      render(<MockMapInput {...defaultProps} label="Venue" />);
+      expect(screen.getByText('Venue').tagName).toBe('LABEL');
+      expect(screen.queryByText('Map')).not.toBeInTheDocument();
+    });
+
+    test.each([undefined, ''])('falls back to the attribute name when the label is %j', (label) => {
+      render(<MockMapInput {...defaultProps} label={label} />);
+      expect(screen.getByText('testMap').tagName).toBe('LABEL');
+    });
+
+    test('shows the description set in "Configure the view"', () => {
+      render(<MockMapInput {...defaultProps} hint="Where the event takes place" />);
+      expect(screen.getByText('Where the event takes place')).toBeInTheDocument();
+    });
+
+    test('shows the validation error', () => {
+      render(<MockMapInput {...defaultProps} error="This value is required." />);
+      expect(screen.getByText('This value is required.')).toBeInTheDocument();
+    });
+
+    test('marks a required field', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} />);
+      expect(screen.getByText('Map')).not.toHaveTextContent('*');
+      rerender(<MockMapInput {...defaultProps} required />);
+      expect(screen.getByText('Map')).toHaveTextContent('Map*');
+    });
+
+    test('shows the localization icon Strapi puts beside the label', () => {
+      render(<MockMapInput {...defaultProps} labelAction={<span>localized</span>} />);
+      expect(screen.getByText('localized')).toBeInTheDocument();
+    });
+
+    test('gives the search box to the ref and to the focus from the URL', () => {
+      const inputRef = React.createRef<HTMLElement>();
+      mockFocusRef.mockClear();
+      render(<MockMapInput {...defaultProps} inputRef={inputRef} />);
+      const searchBox = screen.getByText('SearchBox');
+      expect(inputRef.current).toBe(searchBox);
+      expect(mockFocusRef).toHaveBeenCalledWith('testMap', searchBox);
+    });
   });
 
   test('creates a MapLibre map in its own container, on the configured view', () => {

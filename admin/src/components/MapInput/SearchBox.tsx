@@ -53,15 +53,18 @@ export interface SearchBoxProps {
   disabled?: boolean;
 }
 
-const SearchBox: React.FC<SearchBoxProps> = ({
-  onSelectResult,
-  onSelectCoordinates,
-  nominatimUrl,
-  poiSearchEnabled,
-  poiSources,
-  queryMapFeatures,
-  disabled = false,
-}) => {
+const SearchBox = React.forwardRef<HTMLInputElement, SearchBoxProps>(function SearchBox(
+  {
+    onSelectResult,
+    onSelectCoordinates,
+    nominatimUrl,
+    poiSearchEnabled,
+    poiSources,
+    queryMapFeatures,
+    disabled = false,
+  },
+  ref
+) {
   const { formatMessage, locale } = useIntl();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -238,6 +241,7 @@ const SearchBox: React.FC<SearchBoxProps> = ({
       }}
     >
       <Combobox
+        ref={ref}
         name="location-search"
         disabled={disabled}
         autocomplete="none"
@@ -315,6 +319,6 @@ const SearchBox: React.FC<SearchBoxProps> = ({
       </Combobox>
     </Box>
   );
-};
+});
 
 export default SearchBox;
