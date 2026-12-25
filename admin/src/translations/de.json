@@ -15,6 +15,7 @@
   "fields.address": "Adresse",
   "fields.coordinates": "Breitengrad, Längengrad",
   "fields.copy-coordinates": "Koordinaten kopieren",
+  "fields.clear-location": "Standort entfernen",
   "coordinates-saved": "Koordinaten gespeichert",
   "notification.selected": "{name} ausgewählt",
   "notification.selected-from-layer": "{name} aus {layer} ausgewählt",

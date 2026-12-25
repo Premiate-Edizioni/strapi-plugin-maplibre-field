@@ -119,7 +119,11 @@ vi.mock('../../../admin/src/components/MapInput/SearchBox', async () => {
     __esModule: true,
     default: forwardRef<HTMLDivElement, any>((props, ref) => {
       mockSearchBoxProps(props);
-      return <div ref={ref}>SearchBox</div>;
+      return (
+        <div ref={ref} tabIndex={-1}>
+          SearchBox
+        </div>
+      );
     }),
   };
 });
@@ -344,12 +348,26 @@ describe('MapInput Component', () => {
     expect(frame.borderTopColor).toBe('rgb(220, 220, 228)');
   });
 
-  test('displays initial coordinates when value is null', () => {
+  test('shows no location when there is none, not the centre of the map', () => {
     render(<MockMapInput {...defaultProps} />);
-    // With our mocked config, defaultCenter is [10, 45]
-    expect(screen.getByDisplayValue('45, 10')).toBeInTheDocument();
-    // With no location picked yet, Name and Address are both there but empty
-    expect(screen.getAllByDisplayValue('')).toHaveLength(2);
+    for (const field of ['Name', 'Latitude, longitude', 'Address']) {
+      expect(screen.getByLabelText(field)).toHaveValue('');
+      expect(screen.getByLabelText(field)).toHaveAttribute('placeholder', '—');
+    }
+    expect(screen.queryByRole('button', { name: 'Copy coordinates' })).not.toBeInTheDocument();
+    // The pin is still there to be dragged onto the first point
+    expect(mockMarkers[mockMarkers.length - 1].lngLat).toEqual({ lng: 10, lat: 45 });
+  });
+
+  test('does not call an empty field "Null Island" when the map opens on [0, 0]', () => {
+    const { defaultCenter } = mockPluginConfig;
+    mockPluginConfig.defaultCenter = [0, 0];
+    try {
+      render(<MockMapInput {...defaultProps} />);
+      expect(screen.getByLabelText('Name')).toHaveValue('');
+    } finally {
+      mockPluginConfig.defaultCenter = defaultCenter;
+    }
   });
 
   test('displays coordinates from value prop', () => {
@@ -366,7 +384,8 @@ describe('MapInput Component', () => {
   });
 
   test('shows the coordinates latitude first, in the one field the copy button copies', () => {
-    render(<MockMapInput {...defaultProps} />);
+    const value = { type: 'Feature', geometry: { type: 'Point', coordinates: [10, 45] } };
+    render(<MockMapInput {...defaultProps} value={value} />);
     expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45, 10');
   });
 
@@ -1138,7 +1157,7 @@ describe('MapInput Component', () => {
       mockMapInstance.jumpTo.mockClear();
       rerender(<MockMapInput {...defaultProps} value={null} />);
 
-      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45, 10');
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('');
       expect(screen.getByLabelText('Name')).toHaveValue('');
       expect(screen.getByLabelText('Address')).toHaveValue('');
       expect(lastMarker().lngLat).toEqual({ lng: 10, lat: 45 });
@@ -1268,6 +1287,70 @@ describe('MapInput Component', () => {
         expect(highlighted()).toBe(false);
         vi.mocked(queryPOIsForViewport).mockResolvedValue([]);
       });
+    });
+  });
+
+  describe('clearing the location', () => {
+    const duomo = JSON.stringify({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.1919, 45.4641] },
+      properties: { name: 'Duomo', address: 'Piazza del Duomo, Milano' },
+    });
+    const clearButton = () => screen.queryByRole('button', { name: 'Clear location' });
+
+    test('empties the field and goes back to the configured view', () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      mockMapInstance.jumpTo.mockClear();
+      fireEvent.click(clearButton()!);
+
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(mockOnChange).toHaveBeenCalledWith({
+        target: { name: 'testMap', value: null, type: 'json' },
+      });
+      for (const field of ['Name', 'Latitude, longitude', 'Address']) {
+        expect(screen.getByLabelText(field)).toHaveValue('');
+      }
+      expect(mockMarkers[mockMarkers.length - 1].lngLat).toEqual({ lng: 10, lat: 45 });
+      expect(mockMapInstance.jumpTo).toHaveBeenLastCalledWith({ center: [10, 45], zoom: 5 });
+    });
+
+    test('moves the focus to the search box, as the button is gone', () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      fireEvent.click(clearButton()!);
+      expect(clearButton()).not.toBeInTheDocument();
+      expect(screen.getByText('SearchBox')).toHaveFocus();
+    });
+
+    test('is not offered without a location, or when the field is disabled', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={null} />);
+      expect(clearButton()).not.toBeInTheDocument();
+      rerender(<MockMapInput {...defaultProps} value={duomo} disabled />);
+      expect(clearButton()).not.toBeInTheDocument();
+      rerender(<MockMapInput {...defaultProps} value={duomo} />);
+      expect(clearButton()).toBeInTheDocument();
+    });
+
+    test('stays empty when a lookup started before it answers', async () => {
+      let answer!: (value: { pois: [] }) => void;
+      vi.mocked(queryNominatim).mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)) as any
+      );
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      dragMarkerTo(9.3, 45.6);
+      fireEvent.click(clearButton()!);
+      await act(async () => answer({ pois: [] }));
+
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('');
+    });
+
+    test('a point can be picked again afterwards', async () => {
+      render(<ControlledMapInput {...defaultProps} value={duomo} />);
+      fireEvent.click(clearButton()!);
+      dragMarkerTo(9.3, 45.6);
+      await waitFor(() =>
+        expect(screen.getByLabelText('Latitude, longitude')).toHaveValue('45.6, 9.3')
+      );
     });
   });
 

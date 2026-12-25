@@ -4,8 +4,8 @@ import { useFocusInputField, useNotification } from '@strapi/strapi/admin';
 import SearchBox from './SearchBox';
 import BasemapControlComponent from './basemap-control';
 import LayerControl, { LayerConfig } from './layer-control';
-import { Box, Grid, Field, IconButton, useComposedRefs } from '@strapi/design-system';
-import { Duplicate } from '@strapi/icons';
+import { Box, Flex, Grid, Field, IconButton, useComposedRefs } from '@strapi/design-system';
+import { Duplicate, Trash } from '@strapi/icons';
 import getTranslation from '../../utils/getTrad';
 import { Protocol } from 'pmtiles';
 import * as maplibregl from 'maplibre-gl';
@@ -76,7 +76,7 @@ interface MapFieldProps {
   required?: boolean;
   /** Validation error, already translated */
   error?: string;
-  onChange: (event: { target: { name: string; value: string; type: string } }) => void;
+  onChange: (event: { target: { name: string; value: string | null; type: string } }) => void;
   /** The JSON string this field wrote, or the object the server returned */
   value: string | object | null;
   /** No permission to update, the Published tab, or a field shared between locales */
@@ -167,15 +167,21 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
   const config = usePluginConfig();
 
   // Strapi links to a field with `?field=<name>`; the search box is the input to focus
-  const searchInputRef = useComposedRefs(forwardedRef, useFocusInputField<HTMLInputElement>(name));
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useComposedRefs(
+    forwardedRef,
+    useFocusInputField<HTMLInputElement>(name),
+    searchInputRef
+  );
 
   // What the field shows is read from the form value on every render, never copied into state: the
   // form can change it on its own (discarding changes, for one) and the map has to follow.
   const location = useMemo(() => parseLocationValue(value), [value]);
   const isDefaultViewState = location === null;
+  // Without a location the map and the pin sit on the configured centre, but the fields stay empty
   const [longitude, latitude] = location?.geometry.coordinates ?? config.defaultCenter ?? [0, 0];
   // [0, 0] is Null Island: name the point rather than inventing an address it does not have
-  const isNullIsland = longitude === 0 && latitude === 0;
+  const isNullIsland = location !== null && longitude === 0 && latitude === 0;
   const locationName = (location && placeName(location)) || (isNullIsland ? 'Null Island' : '');
   const address = location ? placeAddress(location) : '';
 
@@ -746,6 +752,14 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
     onChange({ target: { name, value: JSON.stringify(feature), type: 'json' } });
   };
 
+  const handleClear = () => {
+    dropPendingPick();
+    ownKeyRef.current = locationKey(null);
+    onChange({ target: { name, value: null, type: 'json' } });
+    // The button goes away with the location, and would take the keyboard focus with it
+    searchInputRef.current?.focus();
+  };
+
   // Handle search result selection from SearchBox
   const handleSearchResult = async (feature: LocationFeature) => {
     if (disabled) return;
@@ -953,7 +967,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
   }, [currentKey]);
 
   // "lat, lon" is what Google Maps, openstreetmap.org's search and our own search box accept pasted.
-  const coordinatesText = `${latitude}, ${longitude}`;
+  const coordinatesText = location ? `${latitude}, ${longitude}` : '';
 
   // The clipboard API is missing outside a secure context (an admin served over plain http), so a
   // failure is reported rather than leaving the user to paste whatever was there before.
@@ -1018,7 +1032,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
 
       {/* Search Box - NEW */}
       <SearchBox
-        ref={searchInputRef}
+        ref={searchRef}
         onSelectResult={handleSearchResult}
         onSelectCoordinates={handleSearchCoordinates}
         nominatimUrl={config.nominatimUrl || 'https://nominatim.openstreetmap.org'}
@@ -1092,18 +1106,35 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
             <Field.Input
               name="coordinates"
               value={coordinatesText}
+              placeholder="—"
               disabled
               endAction={
-                <IconButton
-                  label={formatMessage({
-                    id: getTranslation('fields.copy-coordinates'),
-                    defaultMessage: 'Copy coordinates',
-                  })}
-                  variant="ghost"
-                  onClick={handleCopyCoordinates}
-                >
-                  <Duplicate />
-                </IconButton>
+                location && (
+                  <Flex gap={1}>
+                    <IconButton
+                      label={formatMessage({
+                        id: getTranslation('fields.copy-coordinates'),
+                        defaultMessage: 'Copy coordinates',
+                      })}
+                      variant="ghost"
+                      onClick={handleCopyCoordinates}
+                    >
+                      <Duplicate />
+                    </IconButton>
+                    {!disabled && (
+                      <IconButton
+                        label={formatMessage({
+                          id: getTranslation('fields.clear-location'),
+                          defaultMessage: 'Clear location',
+                        })}
+                        variant="ghost"
+                        onClick={handleClear}
+                      >
+                        <Trash />
+                      </IconButton>
+                    )}
+                  </Flex>
+                )
               }
             />
           </Field.Root>

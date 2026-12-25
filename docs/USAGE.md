@@ -187,11 +187,9 @@ Simply select a new location using any of the four methods above. The new locati
 
 ### Clearing a Location
 
-1. Click the map field to open it
-2. The field will show as empty if no location is set
-3. To clear an existing location, you can:
-   - Delete the content in the readonly coordinate fields (if exposed)
-   - Or use the Strapi content editor to clear the entire field value
+Click the **bin icon** at the end of the coordinates field. Name, coordinates and address become empty, and the map goes back to its default view with the pin in the middle, ready to be placed again.
+
+The location is removed when you save the entry; until then, discarding your changes brings it back. The icon is only shown when there is a location and you may edit the field. In a required field, an entry without a location cannot be published.
 
 ### Readonly Fields
 
@@ -201,7 +199,7 @@ Below the map, you'll see readonly fields displaying:
 - **Latitude, longitude**: The point, latitude first (e.g. `45.4601, 9.1901`)
 - **Address**: Full formatted address (if available)
 
-All three are always shown, in the same place, so the layout never shifts as you pick different kinds of location; a field is simply empty when the selected location has no value for it.
+All three are always shown, in the same place, so the layout never shifts as you pick different kinds of location; a field is simply empty when the selected location has no value for it. With no location at all, all three are empty: the pin on the map is then only a starting point, not a saved position.
 
 These fields are for reference only and cannot be edited directly. To change values, select a new location on the map.
 

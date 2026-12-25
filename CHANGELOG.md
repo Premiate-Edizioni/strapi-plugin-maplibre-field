@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Clear the location** - A bin icon beside the copy button empties the field. Until now a location could be moved but not removed. See [USAGE.md](docs/USAGE.md#clearing-a-location).
+
+### Changed
+
+- **An empty field looks empty** - Without a location, the coordinates field showed the centre of the map as if it had been saved. It is now empty, like Name and Address. The pin stays on the map, ready to be dragged to the first point.
+
 ### Fixed
 
 - **Every map field was labelled "Map"** - The field looked for its label where Strapi 5 no longer puts it and fell back to "Map", so two map fields in a content type looked the same. It now shows the field's own name, or the label set in "Configure the view". **You will see the label change after updating.**
