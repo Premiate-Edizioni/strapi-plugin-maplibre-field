@@ -106,5 +106,13 @@
     "protomaps",
     "pmtiles",
     "strapi5"
-  ]
+  ],
+  "overrides": {
+    "@microsoft/api-extractor": {
+      "semver": "^7.8.6"
+    },
+    "@rushstack/node-core-library": {
+      "semver": "^7.8.6"
+    }
+  }
 }
