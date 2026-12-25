@@ -189,7 +189,7 @@ Simply select a new location using any of the four methods above. The new locati
 
 Click the **bin icon** at the end of the coordinates field. Name, coordinates and address become empty, and the map goes back to its default view with the pin in the middle, ready to be placed again.
 
-The location is removed when you save the entry; until then, discarding your changes brings it back. The icon is only shown when there is a location and you may edit the field. In a required field, an entry without a location cannot be published.
+The location is removed when you save the entry; until then, discarding your changes brings it back. The icon is only shown when there is something to remove and you may edit the field. It is also shown, without the copy button, when the stored value cannot be read as a location, for example one written through the API with latitude and longitude swapped. In a required field, an entry without a location cannot be published.
 
 ### Readonly Fields
 

@@ -1141,6 +1141,31 @@ describe('MapInput Component', () => {
       vi.mocked(queryNominatim).mockClear();
     });
 
+    // Moving to Strapi's Published tab unmounts the field while the lookup is still running
+    test.each([
+      ['a drop', () => dragMarkerTo(9.3, 45.6)],
+      [
+        'a search result',
+        () =>
+          act(
+            () =>
+              void searchBoxProps().onSelectResult(
+                feature([9.3, 45.6], { name: 'Bar', source: 'custom' })
+              )
+          ),
+      ],
+    ])('%s still being looked up when the field goes away is dropped', async (_, pick) => {
+      const answer = holdLookup();
+      const { unmount } = render(<MockMapInput {...defaultProps} value={duomo} />);
+      pick();
+      expect(queryNominatim).toHaveBeenCalledTimes(1);
+      unmount();
+      await answer();
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockToggleNotification).not.toHaveBeenCalled();
+    });
+
     test('shows a value changed from outside, as "discard changes" does', () => {
       const { rerender } = render(<MockMapInput {...defaultProps} value={duomo} />);
       rerender(<MockMapInput {...defaultProps} value={lambro} />);
@@ -1328,6 +1353,17 @@ describe('MapInput Component', () => {
       expect(clearButton()).not.toBeInTheDocument();
       rerender(<MockMapInput {...defaultProps} value={duomo} />);
       expect(clearButton()).toBeInTheDocument();
+    });
+
+    test('is offered for a stored value that cannot be read, so it can be removed', () => {
+      const swapped = { type: 'Feature', geometry: { type: 'Point', coordinates: [45.4, -120] } };
+      render(<ControlledMapInput {...defaultProps} value={swapped} />);
+      expect(screen.queryByRole('button', { name: 'Copy coordinates' })).not.toBeInTheDocument();
+      fireEvent.click(clearButton()!);
+      expect(mockOnChange).toHaveBeenCalledWith({
+        target: { name: 'testMap', value: null, type: 'json' },
+      });
+      expect(clearButton()).not.toBeInTheDocument();
     });
 
     test('stays empty when a lookup started before it answers', async () => {

@@ -228,6 +228,14 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
     setSelectedPOI(null);
     markerRef.current?.setLngLat([longitude, latitude]);
   };
+  // A pick must not outlive the field: moving to Strapi's Published tab unmounts it, and the lookup
+  // would then announce a location that was never saved
+  useEffect(
+    () => () => {
+      selectionIdRef.current++;
+    },
+    []
+  );
   const updatePOITimerRef = useRef<NodeJS.Timeout | null>(null);
   const poiLayersRef = useRef<LayerConfig[]>([]);
 
@@ -893,6 +901,8 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
         map.off('mouseenter', layerId, handleMouseEnter);
         map.off('mouseleave', layerId, handleMouseLeave);
       }
+      // Without its listener, nothing else would reset it if the pointer is over a POI right now
+      handleMouseLeave();
     };
   }, [map, config.poiDisplayEnabled, pmtilesLayerIds, disabled]);
 
@@ -965,6 +975,9 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
     dropPendingPick();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentKey]);
+
+  // A stored value that cannot be read shows as no location, but can still be removed
+  const canClear = !disabled && value !== null && value !== undefined && value !== '';
 
   // "lat, lon" is what Google Maps, openstreetmap.org's search and our own search box accept pasted.
   const coordinatesText = location ? `${latitude}, ${longitude}` : '';
@@ -1109,19 +1122,21 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
               placeholder="—"
               disabled
               endAction={
-                location && (
+                (location || canClear) && (
                   <Flex gap={1}>
-                    <IconButton
-                      label={formatMessage({
-                        id: getTranslation('fields.copy-coordinates'),
-                        defaultMessage: 'Copy coordinates',
-                      })}
-                      variant="ghost"
-                      onClick={handleCopyCoordinates}
-                    >
-                      <Duplicate />
-                    </IconButton>
-                    {!disabled && (
+                    {location && (
+                      <IconButton
+                        label={formatMessage({
+                          id: getTranslation('fields.copy-coordinates'),
+                          defaultMessage: 'Copy coordinates',
+                        })}
+                        variant="ghost"
+                        onClick={handleCopyCoordinates}
+                      >
+                        <Duplicate />
+                      </IconButton>
+                    )}
+                    {canClear && (
                       <IconButton
                         label={formatMessage({
                           id: getTranslation('fields.clear-location'),
