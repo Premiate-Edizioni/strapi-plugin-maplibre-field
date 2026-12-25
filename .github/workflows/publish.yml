@@ -80,3 +80,36 @@ jobs:
       # --provenance is required the first time a package is published from a given repository
       # (npm/cli#8730); without it the token exchange answers "package not found".
       - run: npm publish --provenance --access public
+
+  # Only once npm has the version, so the Releases page never announces one nobody can install.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Required to create the release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Create the GitHub release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Safe to re-run: a release created by hand or by an earlier attempt is left alone
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+            exit 0
+          fi
+          # The version's section, without its heading. Relative links only work inside the
+          # repository's files, so they are pointed at the docs as they were in this tag.
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" \
+            'index($0, heading) == 1 { f = 1; next } /^## \[/ { f = 0 } f' CHANGELOG.md \
+            | sed -e '/./,$!d' \
+              -e "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/#g" \
+            > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for $GITHUB_REF_NAME"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md --latest
