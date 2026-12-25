@@ -497,8 +497,9 @@ PostgreSQL with the PostGIS extension) on top of the stored `geometry.coordinate
 
 ## Validation
 
-The plugin itself only checks, on load, that the stored value parses as JSON and has a
-`geometry.coordinates` — it does not enforce a formal schema, so nothing stops a lifecycle hook,
+The plugin itself only checks, on load, that the stored value parses as JSON and that its
+`geometry.coordinates` are two numbers with a latitude within ±90; anything else is shown as no
+location. `properties` may be missing. It does not enforce a formal schema, so nothing stops a lifecycle hook,
 import script, or direct database write from saving a malformed value. If you need to validate
 incoming data (e.g. in your own lifecycle hook), check for the required shape yourself:
 
