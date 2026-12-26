@@ -4,7 +4,15 @@ import { useFocusInputField, useNotification } from '@strapi/strapi/admin';
 import SearchBox from './SearchBox';
 import BasemapControlComponent from './basemap-control';
 import LayerControl, { LayerConfig } from './layer-control';
-import { Box, Flex, Grid, Field, IconButton, useComposedRefs } from '@strapi/design-system';
+import {
+  Box,
+  Flex,
+  Grid,
+  Field,
+  IconButton,
+  Typography,
+  useComposedRefs,
+} from '@strapi/design-system';
 import { Duplicate, Trash } from '@strapi/icons';
 import getTranslation from '../../utils/getTrad';
 import { Protocol } from 'pmtiles';
@@ -12,6 +20,7 @@ import * as maplibregl from 'maplibre-gl';
 import { configureMaplibreWorker } from '../../utils/maplibreWorker';
 import { useMaplibreMap } from './useMaplibreMap';
 import { useMapControl } from './useMapControl';
+import { useReadOnlyMap } from './useReadOnlyMap';
 import { parseLocationValue } from './location-value';
 import {
   PMTILES_CIRCLE_PREFIX,
@@ -53,6 +62,9 @@ maplibregl.addProtocol('pmtiles', protocol.tile);
  * meant for the location pin underneath and the pin can no longer be dragged. The circle is
  * decorative — nothing listens to it — so it has no business capturing the pointer.
  *
+ * A read-only map looks like Strapi's disabled inputs: faded onto the neutral150 its box is filled
+ * with, which follows the theme. Only the canvas fades, so the pin and the credits stay readable.
+ *
  * Injected rather than kept in a .css file: the plugin build extracts stylesheets to
  * dist/admin/*.css and emits no import for them, so a plain CSS import never reaches the browser.
  */
@@ -60,7 +72,11 @@ const OVERRIDES_STYLE_ID = 'maplibre-field-overrides';
 if (typeof document !== 'undefined' && !document.getElementById(OVERRIDES_STYLE_ID)) {
   const style = document.createElement('style');
   style.id = OVERRIDES_STYLE_ID;
-  style.textContent = '.maplibregl-user-location-accuracy-circle{pointer-events:none}';
+  style.textContent = [
+    '.maplibregl-user-location-accuracy-circle{pointer-events:none}',
+    '[data-maplibre-field-read-only] .maplibregl-canvas{filter:grayscale(.75);opacity:.5}',
+    '[data-maplibre-field-read-only] .maplibregl-canvas-container{cursor:not-allowed!important}',
+  ].join('');
   document.head.appendChild(style);
 }
 
@@ -203,11 +219,20 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
   // The location pin, once the map exists
   const markerRef = useRef<maplibregl.Marker | null>(null);
 
+  // Read-only and empty, there is nothing to show: a pin on the default centre would look saved
+  const showMap = !disabled || location !== null;
+
   const { containerRef, map, isStyleLoaded } = useMaplibreMap({
+    enabled: showMap,
     styleUrl: currentStyleUrl,
     center: [longitude, latitude],
     zoom: isDefaultViewState ? config.defaultZoom || 4.5 : 15, // Use zoom 15 when coordinates are saved
   });
+
+  useReadOnlyMap(map, disabled);
+
+  // POIs are there to be picked, so a read-only map neither loads nor draws them
+  const poiDisplayEnabled = Boolean(config.poiDisplayEnabled) && !disabled;
 
   // POI state
   const [displayedPOIs, setDisplayedPOIs] = useState<POI[]>([]);
@@ -365,7 +390,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
       // Check if any layer is enabled (calculate inside the async function to get latest state)
       const hasEnabledLayers = currentPoiLayers.some((layer) => layer.enabled);
 
-      if (!map || !config.poiDisplayEnabled) {
+      if (!map || !poiDisplayEnabled) {
         return;
       }
 
@@ -580,7 +605,6 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
 
   // Double-click handler - searches for nearby POI or saves coordinates only
   const handleMapDoubleClick = async (evt: maplibregl.MapMouseEvent) => {
-    // Left to MapLibre when disabled: its default is to zoom in
     if (disabled) return;
     evt.preventDefault();
     await setLocationWithPOISnap([evt.lngLat.lng, evt.lngLat.lat], 'map_click');
@@ -843,7 +867,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
 
   // Load POIs when map moves or zooms
   useEffect(() => {
-    if (!map || !config.poiDisplayEnabled) return;
+    if (!map || !poiDisplayEnabled) return;
 
     const handleMapUpdate = () => {
       updatePOIMarkersRef.current();
@@ -865,19 +889,19 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
         clearTimeout(updatePOITimerRef.current);
       }
     };
-  }, [map, config.poiDisplayEnabled, config.poiMinZoom, config.poiMaxDisplay, config.poiSources]);
+  }, [map, poiDisplayEnabled, config.poiMinZoom, config.poiMaxDisplay, config.poiSources]);
 
   // Reload POIs when layers are toggled. Keyed on the on/off states alone, so a new array with the
   // same toggles does not refetch.
   const poiLayerToggles = poiLayers.map((l) => `${l.id}:${l.enabled}`).join(',');
   useEffect(() => {
-    if (!map || !config.poiDisplayEnabled) return;
+    if (!map || !poiDisplayEnabled) return;
     updatePOIMarkersRef.current();
-  }, [map, config.poiDisplayEnabled, poiLayerToggles]);
+  }, [map, poiDisplayEnabled, poiLayerToggles]);
 
   // Add cursor pointer on POI hover (GeoJSON and PMTiles layers), when a click would pick the POI
   useEffect(() => {
-    if (!map || !config.poiDisplayEnabled || disabled) return;
+    if (!map || !poiDisplayEnabled) return;
 
     const handleMouseEnter = () => {
       map.getCanvas().style.cursor = 'pointer';
@@ -904,7 +928,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
       // Without its listener, nothing else would reset it if the pointer is over a POI right now
       handleMouseLeave();
     };
-  }, [map, config.poiDisplayEnabled, pmtilesLayerIds, disabled]);
+  }, [map, poiDisplayEnabled, pmtilesLayerIds]);
 
   // Map and marker listeners are attached once, and call whatever the latest render defined, so they
   // never act on the state of the render that happened to attach them.
@@ -960,6 +984,8 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
     if (!disabled) return;
     // For good: the pick must not come back if the field is enabled again.
     dropPendingPick();
+    // The view opens on the pin and cannot be moved from now on, so it must not stay panned away
+    if (location) map?.jumpTo({ center: [longitude, latitude], zoom: 15 });
     // Only on the switch itself; the effect above follows the coordinates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled]);
@@ -1009,10 +1035,9 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
   // Draw the POI layers, and draw them again whenever a style swap has wiped them.
   useEffect(() => {
     if (!map || !isStyleLoaded) return;
-    const displayEnabled = Boolean(config.poiDisplayEnabled);
     syncPoiLayers(map, {
       geojson:
-        displayEnabled && displayedPOIs.length > 0
+        poiDisplayEnabled && displayedPOIs.length > 0
           ? buildPoiFeatureCollection(displayedPOIs, selectedPOI)
           : null,
       colorExpression: buildColorMatchExpression(poiLayers),
@@ -1020,7 +1045,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
         .filter((source) => source.type === 'pmtiles')
         .map((source) => ({
           source,
-          enabled: displayEnabled && Boolean(poiLayers.find((l) => l.id === source.id)?.enabled),
+          enabled: poiDisplayEnabled && Boolean(poiLayers.find((l) => l.id === source.id)?.enabled),
         })),
       pmtilesMinZoom: config.poiMinZoom ?? 10,
     });
@@ -1030,7 +1055,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
     displayedPOIs,
     selectedPOI,
     poiLayers,
-    config.poiDisplayEnabled,
+    poiDisplayEnabled,
     config.poiSources,
     config.poiMinZoom,
   ]);
@@ -1043,17 +1068,17 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
     <Field.Root name={name} hint={hint} error={error} required={required} gap={4}>
       <Field.Label action={labelAction}>{label || name}</Field.Label>
 
-      {/* Search Box - NEW */}
-      <SearchBox
-        ref={searchRef}
-        onSelectResult={handleSearchResult}
-        onSelectCoordinates={handleSearchCoordinates}
-        nominatimUrl={config.nominatimUrl || 'https://nominatim.openstreetmap.org'}
-        poiSearchEnabled={config.poiSearchEnabled}
-        poiSources={searchablePoiSources}
-        queryMapFeatures={queryMapFeatures}
-        disabled={disabled}
-      />
+      {!disabled && (
+        <SearchBox
+          ref={searchRef}
+          onSelectResult={handleSearchResult}
+          onSelectCoordinates={handleSearchCoordinates}
+          nominatimUrl={config.nominatimUrl || 'https://nominatim.openstreetmap.org'}
+          poiSearchEnabled={config.poiSearchEnabled}
+          poiSources={searchablePoiSources}
+          queryMapFeatures={queryMapFeatures}
+        />
+      )}
 
       {/* hasRadius, not borderRadius: '4px' — the literal was the theme's borderRadius token
           spelled out, so the map corners would have drifted from every other boxed surface.
@@ -1062,26 +1087,49 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
           tallest inputs (Wysiwyg, Blocks); 280px is the least that still shows a neighbourhood.
           The 1px neutral200 outline is the one every Strapi input draws, so the map reads as a
           field like the ones below it rather than a picture stuck in the form. */}
-      <Box
-        height="clamp(280px, 45vh, 440px)"
-        width="100%"
-        hasRadius
-        overflow="hidden"
-        borderColor="neutral200"
-        borderStyle="solid"
-        borderWidth="1px"
-      >
-        <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      </Box>
+      {showMap ? (
+        <Box
+          height="clamp(280px, 45vh, 440px)"
+          width="100%"
+          hasRadius
+          overflow="hidden"
+          borderColor="neutral200"
+          borderStyle="solid"
+          borderWidth="1px"
+          background={disabled ? 'neutral150' : undefined}
+          data-maplibre-field-read-only={disabled || undefined}
+        >
+          <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+        </Box>
+      ) : (
+        <Flex
+          justifyContent="center"
+          padding={6}
+          hasRadius
+          background="neutral150"
+          borderColor="neutral200"
+          borderStyle="solid"
+          borderWidth="1px"
+        >
+          <Typography textColor="neutral600">
+            {formatMessage({
+              id: getTranslation('fields.no-location'),
+              defaultMessage: 'No location',
+            })}
+          </Typography>
+        </Flex>
+      )}
 
       {/* The controls render nothing themselves: each one adds itself to the map above. */}
       {/* keyed so a late-arriving config value rebuilds the controls with the right mode */}
-      <MapControls
-        key={String(config.useFullscreenPseudo ?? true)}
-        map={map}
-        pseudo={config.useFullscreenPseudo ?? true}
-      />
-      {config.mapStyles && config.mapStyles.length > 1 && (
+      {!disabled && (
+        <MapControls
+          key={String(config.useFullscreenPseudo ?? true)}
+          map={map}
+          pseudo={config.useFullscreenPseudo ?? true}
+        />
+      )}
+      {!disabled && config.mapStyles && config.mapStyles.length > 1 && (
         <BasemapControlComponent
           map={map}
           mapStyles={config.mapStyles}
@@ -1089,7 +1137,7 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
           onStyleChange={setCurrentStyleUrl}
         />
       )}
-      {poiLayers.length > 0 && (
+      {!disabled && poiLayers.length > 0 && (
         <LayerControl map={map} layers={poiLayers} onLayerToggle={handleLayerToggle} />
       )}
 

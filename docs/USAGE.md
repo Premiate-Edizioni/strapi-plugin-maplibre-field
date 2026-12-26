@@ -207,7 +207,7 @@ Latitude comes first, as on openstreetmap.org and Google Maps; the saved value k
 
 ### When the Whole Field Is Disabled
 
-Strapi disables the field when you may not edit it: your role cannot update it, you are on the **Published** tab, or the field is shared between locales and locked in the current one. The search box is then disabled and the pin cannot be moved. You can still pan and zoom the map (double-click zooms in), switch basemap and POI layers, and copy the coordinates.
+Strapi disables the field when you may not edit it: your role cannot update it, you are on the **Published** tab, or the field is shared between locales and locked in the current one. The map is then a still, greyed-out picture of the saved point, like Strapi's own disabled fields: no search box, no buttons, no POIs, and it cannot be panned or zoomed. The pin keeps its colour, and you can still copy the coordinates. Without a location, the field says so instead of showing a map.
 
 ## Localization (i18n)
 

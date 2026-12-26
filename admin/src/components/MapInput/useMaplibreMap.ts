@@ -6,6 +6,8 @@ interface UseMaplibreMapOptions {
   /** Camera the map opens on. Read once, when the map is created; move it with the map's own API. */
   center: [number, number];
   zoom: number;
+  /** Whether the container is on screen. The map is created when it is, and removed when it goes. */
+  enabled?: boolean;
 }
 
 interface UseMaplibreMapResult {
@@ -31,6 +33,7 @@ export const useMaplibreMap = ({
   styleUrl,
   center,
   zoom,
+  enabled = true,
 }: UseMaplibreMapOptions): UseMaplibreMapResult => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
@@ -40,6 +43,8 @@ export const useMaplibreMap = ({
   const [loadedStyleUrl, setLoadedStyleUrl] = useState<string | null>(null);
 
   const initialRef = useRef({ styleUrl, center, zoom });
+  // Up to date for a map created later than the component
+  if (!map) initialRef.current = { styleUrl, center, zoom };
   const appliedStyleRef = useRef(styleUrl);
 
   useEffect(() => {
@@ -65,7 +70,7 @@ export const useMaplibreMap = ({
       setMap(null);
       setLoadedStyleUrl(null);
     };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     if (!map || !styleUrl || styleUrl === appliedStyleRef.current) return;

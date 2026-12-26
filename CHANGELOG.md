@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A read-only map looks and behaves like a disabled field** - In the Published tab, and wherever you may not edit the field, the map is now greyed out and still: no search box, no buttons, no POIs, no pan or zoom, and the mouse wheel scrolls the page. The pin keeps its colour and the coordinates can still be copied. Without a location the field says "No location" instead of showing a pin on the default centre. See [USAGE.md](docs/USAGE.md#when-the-whole-field-is-disabled).
+
 ## [1.11.0] - 2026-12-25
 
 ### Added

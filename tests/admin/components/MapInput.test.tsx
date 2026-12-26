@@ -20,7 +20,23 @@ const {
   mockSearchBoxProps,
   mockToggleNotification,
   mockFocusRef,
+  mockCanvas,
+  mockGestures,
 } = vi.hoisted(() => ({
+  mockCanvas: { style: {} as Record<string, string>, tabIndex: 0 },
+  // Every way MapLibre lets the user move the camera, each with its own switch
+  mockGestures: Object.fromEntries(
+    [
+      'scrollZoom',
+      'boxZoom',
+      'dragRotate',
+      'dragPan',
+      'keyboard',
+      'doubleClickZoom',
+      'touchZoomRotate',
+      'touchPitch',
+    ].map((name) => [name, { enable: vi.fn(), disable: vi.fn() }])
+  ),
   // The callback ref returned by Strapi's useFocusInputField, called with (field name, element)
   mockFocusRef: vi.fn(),
   mockSearchBoxProps: vi.fn(),
@@ -72,7 +88,7 @@ const {
     getCenter: vi.fn(() => ({ lng: 10, lat: 45 })),
     getLayer: vi.fn(() => null), // POI layer doesn't exist in tests
     queryRenderedFeatures: vi.fn(() => []),
-    getCanvas: vi.fn(() => ({ style: {} })),
+    getCanvas: vi.fn(() => mockCanvas),
     project: vi.fn(() => ({ x: 0, y: 0 })),
     setStyle: vi.fn(),
     jumpTo: vi.fn(),
@@ -254,6 +270,8 @@ const ControlledMapInput = ({ value: initialValue, onChange, ...props }: any) =>
     />
   );
 };
+
+Object.assign(mockMapInstance, mockGestures);
 
 describe('MapInput Component', () => {
   const mockOnChange = vi.fn();
@@ -995,7 +1013,7 @@ describe('MapInput Component', () => {
       expect(lastMarker().lngLat).toEqual({ lng: 9.195, lat: 45.464 });
     });
 
-    test('a double-click places nothing and is left to MapLibre, which zooms', async () => {
+    test('a double-click places nothing', async () => {
       render(<MockMapInput {...defaultProps} value={saved} disabled />);
       const preventDefault = vi.fn();
       act(() => void mapHandler('dblclick')({ lngLat: { lng: 9.3, lat: 45.6 }, preventDefault }));
@@ -1030,50 +1048,94 @@ describe('MapInput Component', () => {
       await expectNothingPicked();
     });
 
-    test('clicking a GeoJSON POI selects nothing', async () => {
+    test('the map does not move: gestures, keyboard focus and controls are all off', () => {
+      mockMapInstance.addControl.mockClear();
+      Object.values(mockGestures).forEach((gesture) => gesture.disable.mockClear());
+      const { container } = render(<MockMapInput {...defaultProps} value={saved} disabled />);
+      for (const [name, gesture] of Object.entries(mockGestures)) {
+        expect(gesture.disable, name).toHaveBeenCalled();
+      }
+      expect(mockCanvas.tabIndex).toBe(-1);
+      expect(mockMapInstance.addControl).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-maplibre-field-read-only]')).toBeInTheDocument();
+    });
+
+    test('everything comes back when the field can be edited again', () => {
+      const { container, rerender } = render(
+        <MockMapInput {...defaultProps} value={saved} disabled />
+      );
+      mockMapInstance.addControl.mockClear();
+      Object.values(mockGestures).forEach((gesture) => gesture.enable.mockClear());
+
+      rerender(<MockMapInput {...defaultProps} value={saved} />);
+      for (const [name, gesture] of Object.entries(mockGestures)) {
+        expect(gesture.enable, name).toHaveBeenCalled();
+      }
+      expect(mockCanvas.tabIndex).toBe(0);
+      expect(mockMapInstance.addControl).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('SearchBox')).toBeInTheDocument();
+      expect(container.querySelector('[data-maplibre-field-read-only]')).not.toBeInTheDocument();
+    });
+
+    test('goes back to the pin when it freezes, as nobody can pan there any more', () => {
+      const { rerender } = render(<MockMapInput {...defaultProps} value={saved} />);
+      mockMapInstance.jumpTo.mockClear();
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(mockMapInstance.jumpTo).toHaveBeenCalledWith({ center: [9.195, 45.464], zoom: 15 });
+    });
+
+    test('there is no search box, basemap switch or layer panel', () => {
+      const { mapStyles } = mockPluginConfig;
+      try {
+        mockPluginConfig.mapStyles = [...mapStyles, { ...mapStyles[0], id: 'b', isDefault: false }];
+        mockPluginConfig.poiDisplayEnabled = true;
+        mockPluginConfig.poiSources = [
+          { id: 'spots', name: 'Skatespots', apiUrl: 'https://poi.test/spots.geojson' },
+        ];
+        const { rerender } = render(<MockMapInput {...defaultProps} value={saved} />);
+        for (const text of ['SearchBox', 'BasemapControl', 'LayerControl']) {
+          expect(screen.getByText(text)).toBeInTheDocument();
+        }
+        rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+        for (const text of ['SearchBox', 'BasemapControl', 'LayerControl']) {
+          expect(screen.queryByText(text)).not.toBeInTheDocument();
+        }
+      } finally {
+        mockPluginConfig.mapStyles = mapStyles;
+      }
+    });
+
+    test('POIs are neither loaded nor drawn: there is nothing to pick', async () => {
       mockPluginConfig.poiDisplayEnabled = true;
       mockPluginConfig.poiSources = [
         { id: 'spots', name: 'Skatespots', apiUrl: 'https://poi.test/spots.geojson' },
       ];
       mockMapInstance.getZoom.mockReturnValue(12);
       mockMapInstance.addSource.mockClear();
-      vi.mocked(queryPOIsForViewport).mockResolvedValueOnce([
-        {
-          id: 'spot',
-          name: 'Spot',
-          type: 'poi',
-          coordinates: [9, 45],
-          source: 'custom',
-          layerId: 'spots',
-        },
-      ] as any);
+      vi.mocked(queryPOIsForViewport).mockClear();
 
       render(<MockMapInput {...defaultProps} value={saved} disabled />);
       act(() => void mapHandler('style.load')(undefined));
-      // Drawn as usual: a read-only field still shows its POIs
-      await waitFor(() =>
-        expect(mockMapInstance.addSource).toHaveBeenCalledWith('poi-markers', expect.anything())
-      );
-      mockMapInstance.getLayer.mockImplementation(((id: string) =>
-        id === POI_CIRCLE_LAYER_ID ? {} : null) as any);
-      mockMapInstance.queryRenderedFeatures.mockReturnValue([
-        { id: 'spot', layer: { id: POI_CIRCLE_LAYER_ID }, properties: { name: 'Spot' } },
-      ] as any);
-
-      act(() => void mapHandler('click')({ point: { x: 0, y: 0 } }));
-      await expectNothingPicked();
-      // Nothing to click, so no pointer cursor inviting to
-      expect(mockMapInstance.on.mock.calls.map(([event]) => event)).not.toContain('mouseenter');
+      // Longer than the 300ms the viewport update is debounced by
+      await act(async () => void (await new Promise((done) => setTimeout(done, 400))));
+      expect(queryPOIsForViewport).not.toHaveBeenCalled();
+      expect(mockMapInstance.addSource).not.toHaveBeenCalled();
     });
 
-    test('the search box is disabled, and its answers are ignored', async () => {
-      render(<MockMapInput {...defaultProps} value={saved} disabled />);
-      expect(searchBoxProps().disabled).toBe(true);
-      act(() => {
-        searchBoxProps().onSelectResult(searchResult);
-        searchBoxProps().onSelectCoordinates([9.3, 45.6]);
+    test('without a location it says so, instead of showing a pin nobody placed', () => {
+      vi.mocked(maplibregl.Map).mockClear();
+      const { rerender } = render(<MockMapInput {...defaultProps} value={null} disabled />);
+      expect(screen.getByText('No location')).toBeInTheDocument();
+      expect(maplibregl.Map).not.toHaveBeenCalled();
+
+      // The form can still bring one in, for example by switching locale
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(screen.queryByText('No location')).not.toBeInTheDocument();
+      expect(maplibregl.Map).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(maplibregl.Map).mock.lastCall![0]).toMatchObject({
+        center: [9.195, 45.464],
+        zoom: 15,
       });
-      await expectNothingPicked();
     });
 
     test('the coordinates can still be copied', () => {
@@ -1309,6 +1371,8 @@ describe('MapInput Component', () => {
         rerender(<MockMapInput {...defaultProps} {...change} />);
         await answer();
         expect(mockOnChange).not.toHaveBeenCalled();
+        // A read-only map draws no POIs: the highlight must not be there when they come back
+        rerender(<MockMapInput {...defaultProps} {...change} disabled={false} />);
         expect(highlighted()).toBe(false);
         vi.mocked(queryPOIsForViewport).mockResolvedValue([]);
       });
