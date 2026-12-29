@@ -1076,6 +1076,28 @@ describe('MapInput Component', () => {
       await expectNothingPicked();
     });
 
+    test('without a location it says so, instead of showing a pin nobody placed', () => {
+      vi.mocked(maplibregl.Map).mockClear();
+      mockMapInstance.remove.mockClear();
+      const { rerender } = render(<MockMapInput {...defaultProps} value={null} disabled />);
+      expect(screen.getByText('No location')).toBeInTheDocument();
+      expect(maplibregl.Map).not.toHaveBeenCalled();
+
+      // The form can still bring one in, for example by switching locale
+      rerender(<MockMapInput {...defaultProps} value={saved} disabled />);
+      expect(screen.queryByText('No location')).not.toBeInTheDocument();
+      expect(maplibregl.Map).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(maplibregl.Map).mock.lastCall![0]).toMatchObject({
+        center: [9.195, 45.464],
+        zoom: 15,
+      });
+
+      // And a value cleared from outside takes the map away again
+      rerender(<MockMapInput {...defaultProps} value={null} disabled />);
+      expect(screen.getByText('No location')).toBeInTheDocument();
+      expect(mockMapInstance.remove).toHaveBeenCalled();
+    });
+
     test('the coordinates can still be copied', () => {
       render(<MockMapInput {...defaultProps} value={saved} disabled />);
       expect(screen.getByRole('button', { name: 'Copy coordinates' })).toBeEnabled();

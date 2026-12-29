@@ -199,7 +199,7 @@ Below the map, you'll see readonly fields displaying:
 - **Latitude, longitude**: The point, latitude first (e.g. `45.4601, 9.1901`)
 - **Address**: Full formatted address (if available)
 
-All three are always shown, in the same place, so the layout never shifts as you pick different kinds of location; a field is simply empty when the selected location has no value for it. With no location at all, all three are empty: the pin on the map is then only a starting point, not a saved position.
+All three are always shown, in the same place, so the layout never shifts as you pick different kinds of location; a field is simply empty when the selected location has no value for it. With no location at all, all three are empty; in an editable field the pin on the map is then only a starting point, not a saved position.
 
 These fields are for reference only and cannot be edited directly. To change values, select a new location on the map.
 
@@ -207,7 +207,7 @@ Latitude comes first, as on openstreetmap.org and Google Maps; the saved value k
 
 ### When the Whole Field Is Disabled
 
-Strapi disables the field when you may not edit it: your role cannot update it, you are on the **Published** tab, or the field is shared between locales and locked in the current one. The search box is then disabled and the pin cannot be moved. You can still pan and zoom the map (double-click zooms in), switch basemap and POI layers, and copy the coordinates.
+Strapi disables the field when you may not edit it: your role cannot update it, you are on the **Published** tab, or the field is shared between locales and locked in the current one. The search box is then disabled and the pin cannot be moved. You can still pan and zoom the map (double-click zooms in), switch basemap and POI layers, and copy the coordinates. Without a location, the field says "No location" instead of showing a map with a pin on the default centre.
 
 ## Localization (i18n)
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An empty read-only field no longer shows a pin** - In the Published tab, and wherever you may not edit the field, an empty map showed a pin on the default centre, as if a location had been saved. It now says "No location" instead of showing a map. In an editable field the pin still starts on the default centre, ready to be dragged.
+
 ## [1.11.0] - 2026-12-25
 
 ### Added

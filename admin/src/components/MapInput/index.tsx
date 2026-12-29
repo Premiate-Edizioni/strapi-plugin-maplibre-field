@@ -4,7 +4,15 @@ import { useFocusInputField, useNotification } from '@strapi/strapi/admin';
 import SearchBox from './SearchBox';
 import BasemapControlComponent from './basemap-control';
 import LayerControl, { LayerConfig } from './layer-control';
-import { Box, Flex, Grid, Field, IconButton, useComposedRefs } from '@strapi/design-system';
+import {
+  Box,
+  Flex,
+  Grid,
+  Field,
+  IconButton,
+  Typography,
+  useComposedRefs,
+} from '@strapi/design-system';
 import { Duplicate, Trash } from '@strapi/icons';
 import getTranslation from '../../utils/getTrad';
 import { Protocol } from 'pmtiles';
@@ -203,7 +211,11 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
   // The location pin, once the map exists
   const markerRef = useRef<maplibregl.Marker | null>(null);
 
+  // Read-only and empty, there is nothing to show: a pin on the default centre would look saved
+  const showMap = !disabled || location !== null;
+
   const { containerRef, map, isStyleLoaded } = useMaplibreMap({
+    enabled: showMap,
     styleUrl: currentStyleUrl,
     center: [longitude, latitude],
     zoom: isDefaultViewState ? config.defaultZoom || 4.5 : 15, // Use zoom 15 when coordinates are saved
@@ -1062,17 +1074,36 @@ const MapField = React.forwardRef<HTMLInputElement, MapFieldProps>(function MapF
           tallest inputs (Wysiwyg, Blocks); 280px is the least that still shows a neighbourhood.
           The 1px neutral200 outline is the one every Strapi input draws, so the map reads as a
           field like the ones below it rather than a picture stuck in the form. */}
-      <Box
-        height="clamp(280px, 45vh, 440px)"
-        width="100%"
-        hasRadius
-        overflow="hidden"
-        borderColor="neutral200"
-        borderStyle="solid"
-        borderWidth="1px"
-      >
-        <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      </Box>
+      {showMap ? (
+        <Box
+          height="clamp(280px, 45vh, 440px)"
+          width="100%"
+          hasRadius
+          overflow="hidden"
+          borderColor="neutral200"
+          borderStyle="solid"
+          borderWidth="1px"
+        >
+          <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+        </Box>
+      ) : (
+        <Flex
+          justifyContent="center"
+          padding={6}
+          hasRadius
+          background="neutral150"
+          borderColor="neutral200"
+          borderStyle="solid"
+          borderWidth="1px"
+        >
+          <Typography textColor="neutral600">
+            {formatMessage({
+              id: getTranslation('fields.no-location'),
+              defaultMessage: 'No location',
+            })}
+          </Typography>
+        </Flex>
+      )}
 
       {/* The controls render nothing themselves: each one adds itself to the map above. */}
       {/* keyed so a late-arriving config value rebuilds the controls with the right mode */}
